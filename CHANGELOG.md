@@ -6,6 +6,8 @@ automatisch zu den Release-Notes auf GitHub.
 
 ## [Unreleased]
 
+- PiP: Eintritt erst nach Fokus und erstem Zeichnen des Fensters; Live-Log und Datei-Export bleiben verfügbar.
+
 - PiP: Live-Diagnoseanzeige für den Timing-Vergleich wieder aktiviert; Datei-Export bleibt erhalten.
 
 - PiP: Datei-Diagnose um Fensterfokus, Sichtbarkeit und Gründe für Activity-/Service-Ende erweitert.
