@@ -3,6 +3,7 @@ package app.voilaspeech.captions
 import android.Manifest
 import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
@@ -56,6 +57,7 @@ import kotlinx.coroutines.launch
  */
 class CaptionsActivity : ComponentActivity() {
     private var small by mutableStateOf(false)
+    private var pipError by mutableStateOf<String?>(null)
     /** The consent is given: become small as soon as this window is in front again. */
     private var shrink = false
 
@@ -82,7 +84,17 @@ class CaptionsActivity : ComponentActivity() {
         setContent {
             val state by CaptionsService.state.collectAsStateWithLifecycle()
             // nothing to see behind the system's question
-            state?.let { Captions(it, small, onClose = ::finish) }
+            Box(Modifier.fillMaxSize()) {
+                state?.let { Captions(it, small, onClose = ::finish) }
+                pipError?.let { message ->
+                    BasicText(
+                        text = message,
+                        modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding()
+                            .background(Color(0xFF9B1C1C)).padding(12.dp),
+                        style = TextStyle(color = Color.White, fontSize = 14.sp),
+                    )
+                }
+            }
         }
         when {
             CaptionsService.state.value != null -> closeWhenOff()
@@ -116,14 +128,27 @@ class CaptionsActivity : ComponentActivity() {
         if (shrink) {
             shrink = false
             // without the small window the subtitles stay on a page of their own
-            runCatching { enterPictureInPictureMode(window) }
+            enterPipWithDiagnostics()
         }
     }
 
     // from the page back to the small window; Android 12+ does it by itself
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT < 31 && CaptionsService.state.value != null) runCatching { enterPictureInPictureMode(window) }
+        if (Build.VERSION.SDK_INT < 31 && CaptionsService.state.value != null) enterPipWithDiagnostics()
+    }
+
+    private fun enterPipWithDiagnostics() {
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            pipError = "PiP: device does not report picture-in-picture support."
+            return
+        }
+        try {
+            pipError = if (enterPictureInPictureMode(window)) null
+                else "PiP: Android returned false (entry rejected)."
+        } catch (e: Exception) {
+            pipError = "PiP: ${e.javaClass.simpleName}: ${e.message ?: "No error message"}"
+        }
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
