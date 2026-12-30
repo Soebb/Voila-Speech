@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.withResumed
 import app.voilaspeech.R
 import app.voilaspeech.ui.main.MainActivity
 import app.voilaspeech.voilaApp
@@ -92,11 +91,8 @@ class CaptionsActivity : ComponentActivity() {
                 shrink = false
                 return@launch
             }
-            trace("Service active; waiting for RESUMED")
-            lifecycle.withResumed {
-                trace("Consent retry: " + lifecycle.currentState)
-                tryEnterPip()
-            }
+            trace("Service active; requesting PiP")
+            tryEnterPip()
         }
     }
 
@@ -167,7 +163,7 @@ class CaptionsActivity : ComponentActivity() {
 
     private fun tryEnterPip() {
         trace("tryEnterPip: shrink=$shrink attempted=$pipAttempted state=${lifecycle.currentState}")
-        if (!shrink || pipAttempted || CaptionsService.state.value == null || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        if (!shrink || pipAttempted || CaptionsService.state.value == null) return
         shrink = false
         pipAttempted = true
         enterPipWithDiagnostics()
