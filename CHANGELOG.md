@@ -6,7 +6,7 @@ automatisch zu den Release-Notes auf GitHub.
 
 ## [Unreleased]
 
-- PiP-Diagnose: Fehler beim Öffnen des Bild-in-Bild-Fensters werden auf der Untertitelseite angezeigt.
+- PiP-Diagnose: Ablauf und Fehler werden auf der Untertitelseite angezeigt, bis die Meldung angetippt wird.
 
 ## [0.9.7] – 2026-12-21
 
