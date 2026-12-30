@@ -25,14 +25,14 @@ internal class FloatingCaptions(private val context: Context, private val onClos
         if (root != null) return
         val metrics = context.resources.displayMetrics
         val layout = WindowManager.LayoutParams(
-            position.getInt("width", metrics.widthPixels - dp(24)).coerceIn(dp(120).coerceAtMost(metrics.widthPixels), metrics.widthPixels),
+            position.getInt("width_dp", 0).let { if (it > 0) dp(it) else metrics.widthPixels - dp(24) }.coerceIn(dp(120).coerceAtMost(metrics.widthPixels), metrics.widthPixels),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (position.getFloat("x", 0.03f) * metrics.widthPixels).toInt()
+            x = (position.getFloat("x", 0.03f) * metrics.widthPixels).toInt().coerceIn(0, (metrics.widthPixels - width).coerceAtLeast(0))
             y = (position.getFloat("y", 0.65f) * metrics.heightPixels).toInt()
                 .coerceIn(0, (metrics.heightPixels - dp(80)).coerceAtLeast(0))
         }
@@ -102,7 +102,7 @@ internal class FloatingCaptions(private val context: Context, private val onClos
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    position.edit().putInt("width", layout.width).putInt("lines", label.maxLines).apply()
+                    position.edit().putInt("width_dp", (layout.width / metrics.density).toInt()).putInt("lines", label.maxLines).apply()
                     true
                 }
                 else -> true
