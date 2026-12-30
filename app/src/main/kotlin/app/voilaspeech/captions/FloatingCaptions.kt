@@ -1,0 +1,116 @@
+package app.voilaspeech.captions
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.WindowManager
+import android.widget.LinearLayout
+import android.widget.TextView
+import app.voilaspeech.R
+
+/** A lightweight, draggable system overlay. All calls are on the main thread. */
+internal class FloatingCaptions(private val context: Context, private val onClose: () -> Unit) {
+    private val wm = context.getSystemService(WindowManager::class.java)
+    private var root: LinearLayout? = null
+    private var text: TextView? = null
+    private var params: WindowManager.LayoutParams? = null
+    private fun dp(n: Int) = (n * context.resources.displayMetrics.density + 0.5f).toInt()
+
+    fun open() {
+        if (root != null) return
+        val metrics = context.resources.displayMetrics
+        val layout = WindowManager.LayoutParams(
+            (metrics.widthPixels - dp(24)).coerceAtLeast(dp(120)),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(12)
+            y = (metrics.heightPixels * 0.65f).toInt()
+        }
+        val panel = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            filterTouchesWhenObscured = true
+            background = GradientDrawable().apply {
+                setColor(0xE619191F.toInt())
+                cornerRadius = dp(12).toFloat()
+            }
+            setPadding(dp(8), dp(2), dp(8), dp(8))
+        }
+        val bar = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        val handle = TextView(context).apply {
+            text = "━━━━"
+            setTextColor(0xFFBBBBBB.toInt())
+            gravity = Gravity.CENTER
+            contentDescription = context.getString(R.string.captions)
+        }
+        bar.addView(handle, LinearLayout.LayoutParams(0, dp(32), 1f))
+        val close = TextView(context).apply {
+            text = "×"
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            contentDescription = context.getString(R.string.stop_listening)
+            setOnClickListener { onClose() }
+        }
+        bar.addView(close, LinearLayout.LayoutParams(dp(40), dp(32)))
+        panel.addView(bar)
+        val label = TextView(context).apply {
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            maxLines = 4
+            setPadding(dp(8), dp(4), dp(8), dp(8))
+            text = context.getString(R.string.captions_waiting)
+        }
+        panel.addView(label, LinearLayout.LayoutParams(-1, -2))
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        handle.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX; downY = event.rawY
+                    startX = layout.x; startY = layout.y
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    layout.x = (startX + event.rawX - downX).toInt().coerceIn(0, (metrics.widthPixels - layout.width).coerceAtLeast(0))
+                    layout.y = (startY + event.rawY - downY).toInt().coerceIn(0, (metrics.heightPixels - panel.height).coerceAtLeast(0))
+                    runCatching { wm.updateViewLayout(panel, layout) }
+                    true
+                }
+                else -> true
+            }
+        }
+        wm.addView(panel, layout)
+        root = panel
+        text = label
+        params = layout
+    }
+
+    fun show(state: CaptionsService.State) {
+        text?.text = when {
+            state.failed -> context.getString(R.string.status_error)
+            state.lines.current.isBlank() -> context.getString(R.string.captions_waiting)
+            state.lines.previous.isBlank() -> state.lines.current
+            else -> state.lines.previous + "\n" + state.lines.current
+        }
+    }
+
+    fun close() {
+        val view = root ?: return
+        root = null
+        text = null
+        params = null
+        runCatching { wm.removeView(view) }
+    }
+}
