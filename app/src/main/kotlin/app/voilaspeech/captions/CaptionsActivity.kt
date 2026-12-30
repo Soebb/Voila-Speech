@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
 import app.voilaspeech.R
 import app.voilaspeech.ui.main.MainActivity
 import app.voilaspeech.voilaApp
@@ -63,6 +64,7 @@ class CaptionsActivity : ComponentActivity() {
     /** The consent is given: become small as soon as this window is in front again. */
     private var shrink = false
     private var pipAttempted = false
+    private var showDiagnostic by mutableStateOf(false)
 
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) askToRecord() else finish()
@@ -71,14 +73,20 @@ class CaptionsActivity : ComponentActivity() {
     private val record = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val consent = result.data
         if (result.resultCode != RESULT_OK || consent == null) return@registerForActivityResult finish()
+        showDiagnostic = true
         trace("Screen capture approved")
         pipError = "Screen capture approved; starting captions…"
         CaptionsService.start(this, consent)
         trace("Service start requested")
         closeWhenOff()
         shrink = true
-        // The result may arrive after onPostResume. Retry on the next UI frame.
-        window.decorView.post { trace("Posted retry: " + lifecycle.currentState); tryEnterPip() }
+        // The result can arrive before the Activity is RESUMED. Wait for the lifecycle, not a frame.
+        lifecycleScope.launch {
+            lifecycle.withResumed {
+                trace("Consent retry: " + lifecycle.currentState)
+                tryEnterPip()
+            }
+        }
     }
 
     private val pipParams get() = PictureInPictureParams.Builder().setAspectRatio(Rational(21, 9)).apply {
@@ -96,12 +104,12 @@ class CaptionsActivity : ComponentActivity() {
             // nothing to see behind the system's question
             Box(Modifier.fillMaxSize()) {
                 state?.let { Captions(it, small, onClose = ::finish) }
-                if (!small && diagnostic.isNotEmpty()) {
+                if (showDiagnostic && diagnostic.isNotEmpty()) {
                     BasicText(
                         text = diagnostic + "\nTap to clear",
                         modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding()
                             .background(Color(0xFF9B1C1C)).clickable { PipTrace.clear() }.padding(12.dp),
-                        style = TextStyle(color = Color.White, fontSize = 14.sp),
+                        style = TextStyle(color = Color.White, fontSize = if (small) 9.sp else 14.sp),
                     )
                 }
 
