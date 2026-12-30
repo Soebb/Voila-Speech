@@ -6,6 +6,8 @@ automatisch zu den Release-Notes auf GitHub.
 
 ## [Unreleased]
 
+- PiP-Diagnose: Zeitstempel und Activity-/Service-Lebenszyklus im sichtbaren Verlauf (letzte 14 Zeilen).
+
 - PiP-Diagnose: Ablauf und Fehler werden auf der Untertitelseite angezeigt, bis die Meldung angetippt wird.
 
 ## [0.9.7] – 2026-12-21
