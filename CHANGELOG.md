@@ -6,6 +6,8 @@ automatisch zu den Release-Notes auf GitHub.
 
 ## [Unreleased]
 
+- PiP: Auf aktiven Untertiteldienst vor dem Eintritt warten (maximal 10 Sekunden).
+
 - PiP: Nach der Aufnahmefreigabe auf RESUMED warten; Diagnose erst nach der Freigabe anzeigen.
 
 - PiP-Diagnose: Zeitstempel und Activity-/Service-Lebenszyklus im sichtbaren Verlauf (letzte 14 Zeilen).
