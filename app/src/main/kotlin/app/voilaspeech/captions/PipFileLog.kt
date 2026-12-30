@@ -4,14 +4,22 @@ import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** File-only diagnostics; never participates in the caption UI or PiP lifecycle. */
 object PipFileLog {
+    private val _messages = MutableStateFlow("")
+    val messages = _messages.asStateFlow()
+    fun clear() { _messages.value = "" }
+
     private fun file(context: Context) = File(context.filesDir, "pip-diagnostics.txt")
 
     @Synchronized
     fun write(context: Context, message: String) {
         try {
+            _messages.update { (it + "\n" + "${SystemClock.elapsedRealtime()} $message").trim().lineSequence().toList().takeLast(14).joinToString("\n") }
             val f = file(context)
             if (f.length() > 2_000_000) {
                 val previous = File(context.filesDir, "pip-diagnostics-previous.txt")
