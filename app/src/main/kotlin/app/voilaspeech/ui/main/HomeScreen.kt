@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.voilaspeech.captions.PipFileLog
 import app.voilaspeech.R
 import app.voilaspeech.tile.QuickTile
 import app.voilaspeech.ui.voice.VoicePanel
@@ -67,12 +69,17 @@ fun HomeScreen(
     onChooseKeyboard: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    val activity = LocalActivity.current
+    val exportLog = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null && activity != null) {
+            runCatching { PipFileLog.export(activity, uri) }.onFailure { PipFileLog.write(activity, "Export failed: $it") }
+        }
+    }
     val state by vm.state.collectAsStateWithLifecycle()
     val release by vm.appRelease.collectAsStateWithLifecycle()
     val voice by vm.recognizer.state.collectAsStateWithLifecycle()
     val level = vm.recognizer.level.collectAsStateWithLifecycle()
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
-    val activity = LocalActivity.current
     var micAsked by rememberSaveable { mutableStateOf(false) }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         micAsked = true
@@ -123,6 +130,9 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
+            item(key = "pipDiagnosticExport") {
+                Button(onClick = { exportLog.launch("pip-diagnostics.txt") }) { Text("Export PiP log") }
+            }
             if (!state.loaded) return@LazyColumn
             val step = state.guidedStep
 
