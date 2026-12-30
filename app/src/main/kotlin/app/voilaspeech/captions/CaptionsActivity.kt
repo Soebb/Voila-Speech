@@ -60,12 +60,12 @@ class CaptionsActivity : ComponentActivity() {
     private var shrink = false
 
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) askToRecord() else finish()
+        if (granted) askToRecord() else finishLogged("microphone permission denied")
     }
 
     private val record = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val consent = result.data
-        if (result.resultCode != RESULT_OK || consent == null) return@registerForActivityResult finish()
+        if (result.resultCode != RESULT_OK || consent == null) return@registerForActivityResult finishLogged("screen capture consent denied or missing")
         PipFileLog.write(this, "Screen capture approved")
         CaptionsService.start(this, consent)
         closeWhenOff()
@@ -84,14 +84,14 @@ class CaptionsActivity : ComponentActivity() {
         setContent {
             val state by CaptionsService.state.collectAsStateWithLifecycle()
             // nothing to see behind the system's question
-            state?.let { Captions(it, small, onClose = ::finish) }
+            state?.let { Captions(it, small, onClose = { finishLogged("close button") }) }
         }
         when {
             CaptionsService.state.value != null -> closeWhenOff()
             savedInstanceState != null -> Unit // the question is still open
             voilaApp.models.installed.value.isEmpty() -> {
                 startActivity(Intent(this, MainActivity::class.java))
-                finish()
+                finishLogged("no installed model")
             }
             else -> microphone.launch(Manifest.permission.RECORD_AUDIO) // answers at once if it is granted
         }
@@ -110,7 +110,27 @@ class CaptionsActivity : ComponentActivity() {
     /** Turned off from the tile or by the system. */
     private fun closeWhenOff() = lifecycleScope.launch {
         CaptionsService.state.dropWhile { it == null }.first { it == null }
+        finishLogged("service state became null")
+    }
+
+    private fun finishLogged(reason: String) {
+        PipFileLog.write(this, "Activity finish: $reason")
         finish()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        PipFileLog.write(this, "Activity start pip=$isInPictureInPictureMode")
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        PipFileLog.write(this, "Window focus=$hasFocus pip=$isInPictureInPictureMode")
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        PipFileLog.write(this, "Window visibility=$visibility pip=$isInPictureInPictureMode")
     }
 
     override fun onResume() {
@@ -119,12 +139,12 @@ class CaptionsActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        PipFileLog.write(this, "Activity pause")
+        PipFileLog.write(this, "Activity pause pip=$isInPictureInPictureMode")
         super.onPause()
     }
 
     override fun onStop() {
-        PipFileLog.write(this, "Activity stop")
+        PipFileLog.write(this, "Activity stop pip=$isInPictureInPictureMode")
         super.onStop()
     }
 
@@ -150,7 +170,7 @@ class CaptionsActivity : ComponentActivity() {
         small = isInPictureInPictureMode
         if (isInPictureInPictureMode) setPictureInPictureParams(window)
         // the window was closed, not enlarged
-        else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finish()
+        else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finishLogged("PiP false while below STARTED")
     }
 
     override fun onDestroy() {
