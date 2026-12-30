@@ -6,7 +6,7 @@ automatisch zu den Release-Notes auf GitHub.
 
 ## [Unreleased]
 
-- PiP: Untertitel-Fenster erst nach Fokus und erstem Zeichnen in den Bild-in-Bild-Modus wechseln; bei ausbleibender Modusbestätigung bis zu dreimal versuchen.
+- PiP: Untertitel-Fenster erst nach Fokus und erstem Zeichnen in den Bild-in-Bild-Modus wechseln; bei ausbleibender Modusbestätigung bis zu dreimal versuchen. Wiederholungen warten auf das Zeichnen, aber nicht auf den Fensterfokus.
 
 ## [0.9.7] – 2026-12-21
 
