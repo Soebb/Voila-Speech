@@ -21,6 +21,8 @@ internal class CaptionListener(
     /** The line a new session goes on from. */
     private var before = ""
     private var transcript = Transcript.Empty
+    private var displayed = ""
+    private var candidate = ""
     private var quiet = 0
     private val recent = ArrayDeque<ShortArray>()
 
@@ -49,6 +51,8 @@ internal class CaptionListener(
             quiet >= END_AFTER -> {
                 stop()
                 before = ""
+                displayed = ""
+                candidate = ""
                 onText(CaptionLines(), lang)
             }
             // a film without a break: its text would only grow
@@ -57,7 +61,15 @@ internal class CaptionListener(
     }
 
     private fun show() {
-        val lines = CaptionLines.of(transcript.latest)
+        // Accept growing text immediately; require a repeated hypothesis before
+        // replacing already visible words, unless the engine has finalized them.
+        val latest = transcript.latest
+        val finalized = transcript.open.isEmpty() && transcript.pending.isEmpty()
+        if (displayed.isEmpty() || latest.startsWith(displayed) || latest == candidate || finalized) {
+            displayed = latest
+        }
+        candidate = latest
+        val lines = CaptionLines.of(displayed)
         onText(if (lines.previous.isEmpty()) lines.copy(previous = before) else lines, lang)
     }
 
@@ -65,6 +77,8 @@ internal class CaptionListener(
         // goes on in the language just heard
         val c = if (lang.isEmpty()) config else JSONObject(config).put("start_lang", lang).toString()
         session = NativeEngine.nativeStart(c)
+        displayed = ""
+        candidate = ""
         transcript = Transcript.Empty
     }
 
