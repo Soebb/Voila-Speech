@@ -69,6 +69,7 @@ internal class FloatingCaptions(private val context: Context, private val onClos
             gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             maxLines = position.getInt("lines", 4).coerceIn(1, 8)
+            minLines = maxLines
             setPadding(dp(8), dp(4), dp(8), dp(8))
             text = context.getString(R.string.captions_waiting)
         }
@@ -98,6 +99,7 @@ internal class FloatingCaptions(private val context: Context, private val onClos
                         .coerceIn(dp(120).coerceAtMost(maxWidth), maxWidth)
                     val lines = (initialLines + ((event.rawY - resizeY) / (label.lineHeight * 0.8f).coerceAtLeast(1f)).toInt()).coerceIn(1, 8)
                     label.maxLines = lines
+                    label.minLines = lines
                     runCatching { wm.updateViewLayout(panel, layout) }
                     true
                 }
