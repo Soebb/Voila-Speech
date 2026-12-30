@@ -18,6 +18,7 @@ internal class FloatingCaptions(private val context: Context, private val onClos
     private var root: LinearLayout? = null
     private var text: TextView? = null
     private var params: WindowManager.LayoutParams? = null
+    private val position = context.getSharedPreferences("floating_captions", Context.MODE_PRIVATE)
     private fun dp(n: Int) = (n * context.resources.displayMetrics.density + 0.5f).toInt()
 
     fun open() {
@@ -31,8 +32,9 @@ internal class FloatingCaptions(private val context: Context, private val onClos
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(12)
-            y = (metrics.heightPixels * 0.65f).toInt()
+            x = (position.getFloat("x", 0.03f) * metrics.widthPixels).toInt()
+            y = (position.getFloat("y", 0.65f) * metrics.heightPixels).toInt()
+                .coerceIn(0, (metrics.heightPixels - dp(80)).coerceAtLeast(0))
         }
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -86,6 +88,13 @@ internal class FloatingCaptions(private val context: Context, private val onClos
                     layout.x = (startX + event.rawX - downX).toInt().coerceIn(0, (metrics.widthPixels - layout.width).coerceAtLeast(0))
                     layout.y = (startY + event.rawY - downY).toInt().coerceIn(0, (metrics.heightPixels - panel.height).coerceAtLeast(0))
                     runCatching { wm.updateViewLayout(panel, layout) }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    position.edit()
+                        .putFloat("x", layout.x.toFloat() / metrics.widthPixels.coerceAtLeast(1))
+                        .putFloat("y", layout.y.toFloat() / metrics.heightPixels.coerceAtLeast(1))
+                        .apply()
                     true
                 }
                 else -> true
