@@ -6,6 +6,8 @@ automatisch zu den Release-Notes auf GitHub.
 
 ## [Unreleased]
 
+- PiP: Originale Activity- und Service-Logik wiederhergestellt. Diagnose wird in eine lokale Datei geschrieben und kann auf der Startseite exportiert werden.
+
 - PiP: RESUMED-Wartebedingung entfernt; weiterhin auf aktiven Untertiteldienst warten.
 
 - PiP: Auf aktiven Untertiteldienst vor dem Eintritt warten (maximal 10 Sekunden).
