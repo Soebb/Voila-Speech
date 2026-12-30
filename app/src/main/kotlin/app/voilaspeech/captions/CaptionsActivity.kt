@@ -8,7 +8,6 @@ import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
-import android.view.View
 import android.view.ViewTreeObserver
 import androidx.lifecycle.Lifecycle
 import android.util.Rational
@@ -16,7 +15,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,13 +63,12 @@ class CaptionsActivity : ComponentActivity() {
     private var drawListener: ViewTreeObserver.OnDrawListener? = null
 
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) askToRecord() else finishLogged("microphone permission denied")
+        if (granted) askToRecord() else finish()
     }
 
     private val record = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val consent = result.data
-        if (result.resultCode != RESULT_OK || consent == null) return@registerForActivityResult finishLogged("screen capture consent denied or missing")
-        PipFileLog.write(this, "Screen capture approved")
+        if (result.resultCode != RESULT_OK || consent == null) return@registerForActivityResult finish()
         CaptionsService.start(this, consent)
         closeWhenOff()
         shrink = true
@@ -84,20 +81,12 @@ class CaptionsActivity : ComponentActivity() {
     }.build()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        PipFileLog.write(this, "Activity create saved=${savedInstanceState != null}")
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
             val state by CaptionsService.state.collectAsStateWithLifecycle()
-            val diagnostic by PipFileLog.messages.collectAsStateWithLifecycle()
             Box(Modifier.fillMaxSize()) {
-                state?.let { Captions(it, small, onClose = { finishLogged("close button") }) }
-                if (!small && diagnostic.isNotEmpty()) {
-                    BasicText(text = diagnostic + "\nTap to clear",
-                        modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding()
-                            .background(Color(0xFF9B1C1C)).clickable { PipFileLog.clear() }.padding(12.dp),
-                        style = TextStyle(color = Color.White, fontSize = 14.sp))
-                }
+                state?.let { Captions(it, small, onClose = { finish() }) }
             }
         }
         when {
@@ -105,7 +94,7 @@ class CaptionsActivity : ComponentActivity() {
             savedInstanceState != null -> Unit // the question is still open
             voilaApp.models.installed.value.isEmpty() -> {
                 startActivity(Intent(this, MainActivity::class.java))
-                finishLogged("no installed model")
+                finish()
             }
             else -> microphone.launch(Manifest.permission.RECORD_AUDIO) // answers at once if it is granted
         }
@@ -124,32 +113,7 @@ class CaptionsActivity : ComponentActivity() {
     /** Turned off from the tile or by the system. */
     private fun closeWhenOff() = lifecycleScope.launch {
         CaptionsService.state.dropWhile { it == null }.first { it == null }
-        finishLogged("service state became null")
-    }
-
-    private fun finishLogged(reason: String) {
-        PipFileLog.write(this, "Activity finish: $reason")
         finish()
-    }
-
-    override fun onStart() {
-        super.onStart()
-        PipFileLog.write(this, "Activity start pip=$isInPictureInPictureMode")
-    }
-
-override fun onResume() {
-        super.onResume()
-        PipFileLog.write(this, "Activity resume")
-    }
-
-    override fun onPause() {
-        PipFileLog.write(this, "Activity pause pip=$isInPictureInPictureMode")
-        super.onPause()
-    }
-
-    override fun onStop() {
-        PipFileLog.write(this, "Activity stop pip=$isInPictureInPictureMode")
-        super.onStop()
     }
 
     override fun onPostResume() {
@@ -159,7 +123,6 @@ override fun onResume() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        PipFileLog.write(this, "Window focus=$hasFocus pip=$isInPictureInPictureMode")
         if (hasFocus) schedulePipWhenReady()
     }
 
@@ -183,10 +146,7 @@ override fun onResume() {
                         return@post
                     }
                     shrink = false
-                    PipFileLog.write(this@CaptionsActivity, "Draw completed; requesting PiP")
                     runCatching { enterPictureInPictureMode(window) }
-                        .onSuccess { PipFileLog.write(this@CaptionsActivity, "PiP request result=$it") }
-                        .onFailure { PipFileLog.write(this@CaptionsActivity, "PiP error: $it") }
                 }
             }
         }
@@ -210,16 +170,14 @@ override fun onResume() {
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        PipFileLog.write(this, "PiP changed=$isInPictureInPictureMode lifecycle=${lifecycle.currentState}")
         small = isInPictureInPictureMode
         if (isInPictureInPictureMode) setPictureInPictureParams(window)
         // the window was closed, not enlarged
-        else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finishLogged("PiP false while below STARTED")
+        else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finish()
     }
 
     override fun onDestroy() {
         removeDrawListener()
-        PipFileLog.write(this, "Activity destroy finishing=$isFinishing")
         if (isFinishing) stopService(Intent(this, CaptionsService::class.java))
         super.onDestroy()
     }
