@@ -7,6 +7,7 @@ automatisch zu den Release-Notes auf GitHub.
 ## [Unreleased]
 
 - Schwebende Untertitel merken sich ihre Position zwischen Sitzungen.
+- Breite und maximale Zeilenzahl lassen sich am Griff unten rechts ändern und werden gespeichert.
 
 ## [0.9.7] – 2026-12-21
 
