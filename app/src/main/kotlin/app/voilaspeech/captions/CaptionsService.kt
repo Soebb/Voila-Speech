@@ -45,6 +45,7 @@ class CaptionsService : Service() {
     private var projection: MediaProjection? = null
     private var recorder: MicRecorder? = null
     private var listener: CaptionListener? = null
+    private var floating: FloatingCaptions? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -62,6 +63,16 @@ class CaptionsService : Service() {
             override fun onStop() = stopSelf()
         }, Handler(Looper.getMainLooper()))
         _state.value = State()
+        try {
+            floating = FloatingCaptions(this) { stopSelf() }.also { it.open() }
+        } catch (e: Exception) {
+            Log.w(TAG, "Cannot show floating subtitles", e)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        scope.launch {
+            state.collect { it?.let { current -> floating?.show(current) } }
+        }
         scope.launch {
             // whatever language is set for dictation: videos speak their own
             val settings = voilaApp.settings.current().copy(autoDetect = true)
@@ -117,6 +128,8 @@ class CaptionsService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        floating?.close()
+        floating = null
         recorder?.stop()
         listener?.close()
         projection?.stop()
