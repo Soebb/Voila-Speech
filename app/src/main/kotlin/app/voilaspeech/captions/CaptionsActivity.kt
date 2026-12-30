@@ -3,7 +3,6 @@ package app.voilaspeech.captions
 import android.Manifest
 import android.app.PictureInPictureParams
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
@@ -14,7 +13,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -51,7 +49,6 @@ import app.voilaspeech.voilaApp
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The live subtitles' window. Asks for the system's consent, starts [CaptionsService] and shrinks to a picture-in-picture
@@ -59,12 +56,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class CaptionsActivity : ComponentActivity() {
     private var small by mutableStateOf(false)
-    private var pipError by mutableStateOf<String?>(null)
-    private fun trace(message: String) = PipTrace.add(message)
     /** The consent is given: become small as soon as this window is in front again. */
     private var shrink = false
-    private var pipAttempted = false
-    private var showDiagnostic by mutableStateOf(false)
 
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) askToRecord() else finish()
@@ -73,54 +66,25 @@ class CaptionsActivity : ComponentActivity() {
     private val record = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val consent = result.data
         if (result.resultCode != RESULT_OK || consent == null) return@registerForActivityResult finish()
-        showDiagnostic = true
-        trace("Screen capture approved")
-        pipError = "Screen capture approved; starting captions…"
+        PipFileLog.write(this, "Screen capture approved")
         CaptionsService.start(this, consent)
-        trace("Service start requested")
         closeWhenOff()
         shrink = true
-        // The service starts asynchronously. Do not enter PiP before its state is active.
-        lifecycleScope.launch {
-            val active = withTimeoutOrNull(10_000L) {
-                CaptionsService.state.first { it != null }
-            }
-            if (active == null) {
-                trace("Service startup timed out")
-                pipError = "Captions service did not become active."
-                shrink = false
-                return@launch
-            }
-            trace("Service active; requesting PiP")
-            tryEnterPip()
-        }
     }
 
-    private val pipParams get() = PictureInPictureParams.Builder().setAspectRatio(Rational(21, 9)).apply {
+    private val window get() = PictureInPictureParams.Builder().setAspectRatio(Rational(21, 9)).apply {
         if (Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(CaptionsService.state.value != null).setSeamlessResizeEnabled(false)
         if (Build.VERSION.SDK_INT >= 33) setTitle(getString(R.string.captions))
     }.build()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        PipFileLog.write(this, "Activity create saved=${savedInstanceState != null}")
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        trace("Activity onCreate saved=${savedInstanceState != null}")
         setContent {
             val state by CaptionsService.state.collectAsStateWithLifecycle()
-            val diagnostic by PipTrace.messages.collectAsStateWithLifecycle()
             // nothing to see behind the system's question
-            Box(Modifier.fillMaxSize()) {
-                state?.let { Captions(it, small, onClose = ::finish) }
-                if (showDiagnostic && diagnostic.isNotEmpty()) {
-                    BasicText(
-                        text = diagnostic + "\nTap to clear",
-                        modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding()
-                            .background(Color(0xFF9B1C1C)).clickable { PipTrace.clear() }.padding(12.dp),
-                        style = TextStyle(color = Color.White, fontSize = if (small) 9.sp else 14.sp),
-                    )
-                }
-
-            }
+            state?.let { Captions(it, small, onClose = ::finish) }
         }
         when {
             CaptionsService.state.value != null -> closeWhenOff()
@@ -151,74 +115,31 @@ class CaptionsActivity : ComponentActivity() {
 
     override fun onPostResume() {
         super.onPostResume()
-        trace("onPostResume: " + lifecycle.currentState)
-        tryEnterPip()
+        if (shrink) {
+            shrink = false
+            // without the small window the subtitles stay on a page of their own
+            PipFileLog.write(this, "onPostResume: requesting PiP")
+            runCatching { enterPictureInPictureMode(window) }.onSuccess { PipFileLog.write(this, "PiP request result=$it") }.onFailure { PipFileLog.write(this, "PiP error: $it") }
+        }
     }
 
     // from the page back to the small window; Android 12+ does it by itself
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT < 31 && CaptionsService.state.value != null) enterPipWithDiagnostics()
-    }
-
-    private fun tryEnterPip() {
-        trace("tryEnterPip: shrink=$shrink attempted=$pipAttempted state=${lifecycle.currentState}")
-        if (!shrink || pipAttempted || CaptionsService.state.value == null) return
-        shrink = false
-        pipAttempted = true
-        enterPipWithDiagnostics()
-    }
-
-    private fun enterPipWithDiagnostics() {
-        pipError = "Trying PiP…"
-        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-            pipError = "PiP: device does not report picture-in-picture support."
-            trace(pipError!!)
-            return
-        }
-        try {
-            trace("Before enterPiP serviceActive=${CaptionsService.state.value != null} finishing=$isFinishing")
-            pipError = if (enterPictureInPictureMode(pipParams)) null
-                else "PiP: Android returned false (entry rejected)."
-            trace(pipError ?: "PiP entry accepted")
-        } catch (e: Exception) {
-            pipError = "PiP: ${e.javaClass.simpleName}: ${e.message ?: "No error message"}"
-            trace(pipError!!)
-        }
+        if (Build.VERSION.SDK_INT < 31 && CaptionsService.state.value != null) runCatching { enterPictureInPictureMode(window) }
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        trace("onPictureInPictureModeChanged: $isInPictureInPictureMode")
-        trace("PiP callback lifecycle=" + lifecycle.currentState)
+        PipFileLog.write(this, "PiP changed=$isInPictureInPictureMode lifecycle=${lifecycle.currentState}")
         small = isInPictureInPictureMode
-        if (isInPictureInPictureMode) setPictureInPictureParams(pipParams)
+        if (isInPictureInPictureMode) setPictureInPictureParams(window)
         // the window was closed, not enlarged
         else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finish()
     }
 
-    override fun onStart() {
-        super.onStart()
-        trace("Activity onStart")
-    }
-
-    override fun onResume() {
-        super.onResume()
-        trace("Activity onResume")
-    }
-
-    override fun onPause() {
-        trace("Activity onPause")
-        super.onPause()
-    }
-
-    override fun onStop() {
-        trace("Activity onStop")
-        super.onStop()
-    }
-
     override fun onDestroy() {
-        trace("Activity onDestroy finishing=$isFinishing")
+        PipFileLog.write(this, "Activity destroy finishing=$isFinishing")
         if (isFinishing) stopService(Intent(this, CaptionsService::class.java))
         super.onDestroy()
     }
