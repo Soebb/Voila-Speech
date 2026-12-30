@@ -8,8 +8,6 @@ import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.ViewTreeObserver
 import androidx.lifecycle.Lifecycle
 import android.util.Rational
@@ -63,13 +61,6 @@ class CaptionsActivity : ComponentActivity() {
     private var shrink = false
     private var entryPending = false
     private var drawListener: ViewTreeObserver.OnDrawListener? = null
-    private val pipHandler = Handler(Looper.getMainLooper())
-    private var pipAttempts = 0
-    private val retryPip = Runnable {
-        entryPending = false
-        if (isInPictureInPictureMode) shrink = false
-        else schedulePipWhenReady()
-    }
 
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) askToRecord() else finish()
@@ -135,12 +126,10 @@ class CaptionsActivity : ComponentActivity() {
         if (hasFocus) schedulePipWhenReady()
     }
 
-    /** The first attempt requires focus and a draw; retries require a draw but not focus.
-     * A posted callback alone can run before the first traversal of the resumed window.
-     */
+    /** Enter after the focused window has drawn. */
     private fun schedulePipWhenReady() {
         if (!shrink || entryPending || isFinishing || isDestroyed ||
-            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || (pipAttempts == 0 && !hasWindowFocus())) return
+            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !hasWindowFocus()) return
         val decor = getWindow().decorView
         entryPending = true
         val listener = object : ViewTreeObserver.OnDrawListener {
@@ -153,21 +142,12 @@ class CaptionsActivity : ComponentActivity() {
                     removeDrawListener()
                     entryPending = false
                     if (!shrink || isFinishing || isDestroyed) return@post
-                    if ((pipAttempts == 0 && !hasWindowFocus()) || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    if (!hasWindowFocus() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         schedulePipWhenReady()
                         return@post
                     }
-                    pipAttempts++
-                    // A successful request is not proof that the PiP window appeared.
+                    shrink = false
                     runCatching { enterPictureInPictureMode(window) }
-                    if (isInPictureInPictureMode) {
-                        shrink = false
-                    } else if (pipAttempts < MAX_PIP_ATTEMPTS) {
-                        entryPending = true
-                        pipHandler.postDelayed(retryPip, PIP_RETRY_DELAY_MS)
-                    } else {
-                        shrink = false
-                    }
                 }
             }
         }
@@ -194,7 +174,6 @@ class CaptionsActivity : ComponentActivity() {
         small = isInPictureInPictureMode
         if (isInPictureInPictureMode) {
             shrink = false
-            pipHandler.removeCallbacks(retryPip)
             entryPending = false
             setPictureInPictureParams(window)
         }
@@ -202,13 +181,7 @@ class CaptionsActivity : ComponentActivity() {
         else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finish()
     }
 
-    private companion object {
-        const val MAX_PIP_ATTEMPTS = 3
-        const val PIP_RETRY_DELAY_MS = 700L
-    }
-
     override fun onDestroy() {
-        pipHandler.removeCallbacks(retryPip)
         removeDrawListener()
         if (isFinishing) stopService(Intent(this, CaptionsService::class.java))
         super.onDestroy()
