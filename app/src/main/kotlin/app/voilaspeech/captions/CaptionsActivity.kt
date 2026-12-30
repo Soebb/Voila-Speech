@@ -74,10 +74,10 @@ class CaptionsActivity : ComponentActivity() {
         closeWhenOff()
         shrink = true
         // The result may arrive after onPostResume. Retry on the next UI frame.
-        getWindow().decorView.post { tryEnterPip() }
+        window.decorView.post { tryEnterPip() }
     }
 
-    private val window get() = PictureInPictureParams.Builder().setAspectRatio(Rational(21, 9)).apply {
+    private val pipParams get() = PictureInPictureParams.Builder().setAspectRatio(Rational(21, 9)).apply {
         if (Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(CaptionsService.state.value != null).setSeamlessResizeEnabled(false)
         if (Build.VERSION.SDK_INT >= 33) setTitle(getString(R.string.captions))
     }.build()
@@ -152,7 +152,7 @@ class CaptionsActivity : ComponentActivity() {
             return
         }
         try {
-            pipError = if (enterPictureInPictureMode(window)) null
+            pipError = if (enterPictureInPictureMode(pipParams)) null
                 else "PiP: Android returned false (entry rejected)."
         } catch (e: Exception) {
             pipError = "PiP: ${e.javaClass.simpleName}: ${e.message ?: "No error message"}"
@@ -162,7 +162,7 @@ class CaptionsActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         small = isInPictureInPictureMode
-        if (isInPictureInPictureMode) setPictureInPictureParams(window)
+        if (isInPictureInPictureMode) setPictureInPictureParams(pipParams)
         // the window was closed, not enlarged
         else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finish()
     }
