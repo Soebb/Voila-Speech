@@ -1,6 +1,7 @@
 name: Build
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, floating-subtitles]
   pull_request:
@@ -70,7 +71,7 @@ jobs:
       - name: Build, lint and unit tests
         run: ./gradlew :app:assembleDebug :app:lintDebug :app:testDebugUnitTest --console=plain
       - name: Publish floating subtitles test APK
-        if: github.ref == 'refs/heads/floating-subtitles' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/floating-subtitles' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
