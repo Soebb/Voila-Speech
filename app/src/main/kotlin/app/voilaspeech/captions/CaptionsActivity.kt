@@ -113,6 +113,21 @@ class CaptionsActivity : ComponentActivity() {
         finish()
     }
 
+    override fun onResume() {
+        super.onResume()
+        PipFileLog.write(this, "Activity resume")
+    }
+
+    override fun onPause() {
+        PipFileLog.write(this, "Activity pause")
+        super.onPause()
+    }
+
+    override fun onStop() {
+        PipFileLog.write(this, "Activity stop")
+        super.onStop()
+    }
+
     override fun onPostResume() {
         super.onPostResume()
         if (shrink) {
