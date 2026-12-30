@@ -5,6 +5,7 @@
     <!-- The microphone, and the network for downloading and updating language packs.
          Recognition itself never touches the network. Network state: updates wait for Wi-Fi unless allowed. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Updates itself from its GitHub release, on the user's tap and only if no app store installed it. -->
