@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,6 +59,10 @@ import kotlinx.coroutines.launch
 class CaptionsActivity : ComponentActivity() {
     private var small by mutableStateOf(false)
     private var pipError by mutableStateOf<String?>(null)
+    private var diagnostic by mutableStateOf("")
+    private fun trace(message: String) {
+        diagnostic = (diagnostic + "\n" + message).trim().takeLast(1800)
+    }
     /** The consent is given: become small as soon as this window is in front again. */
     private var shrink = false
     private var pipAttempted = false
@@ -69,12 +74,14 @@ class CaptionsActivity : ComponentActivity() {
     private val record = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val consent = result.data
         if (result.resultCode != RESULT_OK || consent == null) return@registerForActivityResult finish()
+        trace("Screen capture approved")
         pipError = "Screen capture approved; starting captions…"
         CaptionsService.start(this, consent)
+        trace("Service start requested")
         closeWhenOff()
         shrink = true
         // The result may arrive after onPostResume. Retry on the next UI frame.
-        window.decorView.post { tryEnterPip() }
+        window.decorView.post { trace("Posted retry: " + lifecycle.currentState); tryEnterPip() }
     }
 
     private val pipParams get() = PictureInPictureParams.Builder().setAspectRatio(Rational(21, 9)).apply {
@@ -90,14 +97,15 @@ class CaptionsActivity : ComponentActivity() {
             // nothing to see behind the system's question
             Box(Modifier.fillMaxSize()) {
                 state?.let { Captions(it, small, onClose = ::finish) }
-                pipError?.let { message ->
+                if (!small && diagnostic.isNotEmpty()) {
                     BasicText(
-                        text = message,
+                        text = diagnostic + "\nTap to dismiss",
                         modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding()
-                            .background(Color(0xFF9B1C1C)).padding(12.dp),
+                            .background(Color(0xFF9B1C1C)).clickable { diagnostic = "" }.padding(12.dp),
                         style = TextStyle(color = Color.White, fontSize = 14.sp),
                     )
                 }
+
             }
         }
         when {
@@ -129,6 +137,7 @@ class CaptionsActivity : ComponentActivity() {
 
     override fun onPostResume() {
         super.onPostResume()
+        trace("onPostResume: " + lifecycle.currentState)
         tryEnterPip()
     }
 
@@ -139,6 +148,7 @@ class CaptionsActivity : ComponentActivity() {
     }
 
     private fun tryEnterPip() {
+        trace("tryEnterPip: shrink=$shrink attempted=$pipAttempted state=${lifecycle.currentState}")
         if (!shrink || pipAttempted || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         shrink = false
         pipAttempted = true
@@ -149,18 +159,22 @@ class CaptionsActivity : ComponentActivity() {
         pipError = "Trying PiP…"
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
             pipError = "PiP: device does not report picture-in-picture support."
+            trace(pipError!!)
             return
         }
         try {
             pipError = if (enterPictureInPictureMode(pipParams)) null
                 else "PiP: Android returned false (entry rejected)."
+            trace(pipError ?: "PiP entry accepted")
         } catch (e: Exception) {
             pipError = "PiP: ${e.javaClass.simpleName}: ${e.message ?: "No error message"}"
+            trace(pipError!!)
         }
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        trace("onPictureInPictureModeChanged: $isInPictureInPictureMode")
         small = isInPictureInPictureMode
         if (isInPictureInPictureMode) setPictureInPictureParams(pipParams)
         // the window was closed, not enlarged
