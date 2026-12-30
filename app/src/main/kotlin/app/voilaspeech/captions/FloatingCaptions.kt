@@ -25,7 +25,7 @@ internal class FloatingCaptions(private val context: Context, private val onClos
         if (root != null) return
         val metrics = context.resources.displayMetrics
         val layout = WindowManager.LayoutParams(
-            (metrics.widthPixels - dp(24)).coerceAtLeast(dp(120)),
+            position.getInt("width", metrics.widthPixels - dp(24)).coerceIn(dp(120).coerceAtMost(metrics.widthPixels), metrics.widthPixels),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -68,11 +68,46 @@ internal class FloatingCaptions(private val context: Context, private val onClos
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            maxLines = 4
+            maxLines = position.getInt("lines", 4).coerceIn(1, 8)
             setPadding(dp(8), dp(4), dp(8), dp(8))
             text = context.getString(R.string.captions_waiting)
         }
         panel.addView(label, LinearLayout.LayoutParams(-1, -2))
+        val grip = TextView(context).apply {
+            text = "◢"
+            textSize = 20f
+            setTextColor(0xFFBBBBBB.toInt())
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            contentDescription = "Resize subtitles"
+        }
+        panel.addView(grip, LinearLayout.LayoutParams(-1, dp(36)))
+        var resizeX = 0f
+        var resizeY = 0f
+        var initialWidth = 0
+        var initialLines = 0
+        grip.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    resizeX = event.rawX; resizeY = event.rawY
+                    initialWidth = layout.width; initialLines = label.maxLines
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val maxWidth = (metrics.widthPixels - layout.x).coerceAtLeast(1)
+                    layout.width = (initialWidth + event.rawX - resizeX).toInt()
+                        .coerceIn(dp(120).coerceAtMost(maxWidth), maxWidth)
+                    val lines = (initialLines + ((event.rawY - resizeY) / (label.lineHeight * 0.8f).coerceAtLeast(1f)).toInt()).coerceIn(1, 8)
+                    label.maxLines = lines
+                    runCatching { wm.updateViewLayout(panel, layout) }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    position.edit().putInt("width", layout.width).putInt("lines", label.maxLines).apply()
+                    true
+                }
+                else -> true
+            }
+        }
         var downX = 0f
         var downY = 0f
         var startX = 0
