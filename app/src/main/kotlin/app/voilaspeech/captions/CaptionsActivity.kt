@@ -60,6 +60,7 @@ class CaptionsActivity : ComponentActivity() {
     private var pipError by mutableStateOf<String?>(null)
     /** The consent is given: become small as soon as this window is in front again. */
     private var shrink = false
+    private var pipAttempted = false
 
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) askToRecord() else finish()
@@ -68,9 +69,12 @@ class CaptionsActivity : ComponentActivity() {
     private val record = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val consent = result.data
         if (result.resultCode != RESULT_OK || consent == null) return@registerForActivityResult finish()
+        pipError = "Screen capture approved; starting captions…"
         CaptionsService.start(this, consent)
         closeWhenOff()
         shrink = true
+        // The result may arrive after onPostResume. Retry on the next UI frame.
+        window.decorView.post { tryEnterPip() }
     }
 
     private val window get() = PictureInPictureParams.Builder().setAspectRatio(Rational(21, 9)).apply {
@@ -125,11 +129,7 @@ class CaptionsActivity : ComponentActivity() {
 
     override fun onPostResume() {
         super.onPostResume()
-        if (shrink) {
-            shrink = false
-            // without the small window the subtitles stay on a page of their own
-            enterPipWithDiagnostics()
-        }
+        tryEnterPip()
     }
 
     // from the page back to the small window; Android 12+ does it by itself
@@ -138,7 +138,21 @@ class CaptionsActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < 31 && CaptionsService.state.value != null) enterPipWithDiagnostics()
     }
 
+    private fun tryEnterPip() {
+        if (!shrink || pipAttempted || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        shrink = false
+        pipAttempted = true
+        enterPipWithDiagnostics()
+    }
+
     private fun enterPipWithDiagnostics() {
+        pipError = "Trying PiP…"
+        if (Build.VERSION.SDK_INT >= 26 && !getSystemService(android.app.AppOpsManager::class.java).let {
+                it.checkOpNoThrow(android.app.AppOpsManager.OPSTR_PICTURE_IN_PICTURE, android.os.Process.myUid(), packageName) == android.app.AppOpsManager.MODE_ALLOWED
+            }) {
+            pipError = "PiP: permission is not allowed by Android."
+            return
+        }
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
             pipError = "PiP: device does not report picture-in-picture support."
             return
