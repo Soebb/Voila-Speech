@@ -128,12 +128,7 @@ class CaptionsActivity : ComponentActivity() {
         PipFileLog.write(this, "Window focus=$hasFocus pip=$isInPictureInPictureMode")
     }
 
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(visibility)
-        PipFileLog.write(this, "Window visibility=$visibility pip=$isInPictureInPictureMode")
-    }
-
-    override fun onResume() {
+override fun onResume() {
         super.onResume()
         PipFileLog.write(this, "Activity resume")
     }
