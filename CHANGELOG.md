@@ -7,7 +7,6 @@ automatisch zu den Release-Notes auf GitHub.
 ## [Unreleased]
 
 - Schwebende Untertitel merken sich ihre Position zwischen Sitzungen.
-- Überarbeitete Texthypothesen werden vor dem Ersetzen sichtbarer Untertitel stabilisiert.
 
 ## [0.9.7] – 2026-12-21
 
