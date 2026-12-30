@@ -59,15 +59,13 @@ class CaptionsService : Service() {
         projection = p
         // the user ends it from the status bar, or the screen is locked
         p.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() { stopSelf() }
+            override fun onStop() = stopSelf()
         }, Handler(Looper.getMainLooper()))
         _state.value = State()
         scope.launch {
             // whatever language is set for dictation: videos speak their own
             val settings = voilaApp.settings.current().copy(autoDetect = true)
-            val config = voilaApp.models.engineConfig(settings) ?: run {
-                return@launch stopSelf()
-            }
+            val config = voilaApp.models.engineConfig(settings) ?: return@launch stopSelf()
             voilaApp.prewarm(config) // ready before the first word, not loading during it
             listen(p, config)
         }
@@ -82,8 +80,7 @@ class CaptionsService : Service() {
             _state.update { it?.copy(failed = true) }
         }
         recorder = audio
-        val started = audio.start(this)
-        if (!started) _state.update { it?.copy(failed = true) }
+        if (!audio.start(this)) _state.update { it?.copy(failed = true) }
     }
 
     /** What other apps play, of every kind they may be recorded with. */
