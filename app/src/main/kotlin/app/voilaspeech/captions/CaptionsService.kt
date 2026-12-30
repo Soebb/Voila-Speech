@@ -49,29 +49,25 @@ class CaptionsService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        PipFileLog.write(this, "Service start id=$startId")
         startForeground(NOTIFICATION, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         val consent = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_CONSENT, Intent::class.java) }
         val p = consent?.let { getSystemService(MediaProjectionManager::class.java).getMediaProjection(RESULT_OK, it) }
         if (p == null || projection != null) {
-            if (projection == null) { PipFileLog.write(this, "Service stopSelf: missing projection"); stopSelf() }
+            if (projection == null) stopSelf()
             return START_NOT_STICKY
         }
         projection = p
         // the user ends it from the status bar, or the screen is locked
         p.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() { PipFileLog.write(this@CaptionsService, "Projection stopped; stopSelf"); stopSelf() }
+            override fun onStop() { stopSelf() }
         }, Handler(Looper.getMainLooper()))
-        PipFileLog.write(this, "Projection acquired")
         _state.value = State()
         scope.launch {
             // whatever language is set for dictation: videos speak their own
             val settings = voilaApp.settings.current().copy(autoDetect = true)
             val config = voilaApp.models.engineConfig(settings) ?: run {
-                PipFileLog.write(this@CaptionsService, "Service stopSelf: engine config unavailable")
                 return@launch stopSelf()
             }
-            PipFileLog.write(this@CaptionsService, "Engine config available")
             voilaApp.prewarm(config) // ready before the first word, not loading during it
             listen(p, config)
         }
@@ -82,13 +78,11 @@ class CaptionsService : Service() {
         val captions = CaptionListener(config) { lines, lang -> _state.update { it?.copy(lines = lines, lang = lang) } }
         listener = captions
         val audio = MicRecorder(captions::onAudio, source = { playback(projection) }, patienceMs = null) { e ->
-            PipFileLog.write(this, "Audio recorder error: $e")
             Log.w(TAG, "captions failed", e)
             _state.update { it?.copy(failed = true) }
         }
         recorder = audio
         val started = audio.start(this)
-        PipFileLog.write(this, "Audio recorder start=$started")
         if (!started) _state.update { it?.copy(failed = true) }
     }
 
@@ -125,7 +119,6 @@ class CaptionsService : Service() {
     }
 
     override fun onDestroy() {
-        PipFileLog.write(this, "Service destroy")
         scope.cancel()
         recorder?.stop()
         listener?.close()
