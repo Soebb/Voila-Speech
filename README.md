@@ -104,3 +104,8 @@ Voilà Speech ist kostenlos. Wer die Entwicklung unterstützen möchte:
 
 GPL-3.0-or-later, wie tinyasr und seine Modelle. Modelle trainiert u. a. auf YODAS v3 (CC BY 3.0),
 VAD: Silero VAD (MIT).
+
+
+### Floating subtitles (test)
+
+Start Captions from the app or Quick Settings tile. Allow “Display over other apps”, microphone access and Android's screen/audio capture consent. The draggable subtitle window appears over other apps; drag its top bar to move it and use × or the tile to stop. Android may block capture for protected content. This feature displays recognized speech only; translation is not included.
