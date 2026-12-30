@@ -6,6 +6,8 @@ automatisch zu den Release-Notes auf GitHub.
 
 ## [Unreleased]
 
+- PiP: Live-Diagnoseanzeige für den Timing-Vergleich wieder aktiviert; Datei-Export bleibt erhalten.
+
 - PiP: Datei-Diagnose um Fensterfokus, Sichtbarkeit und Gründe für Activity-/Service-Ende erweitert.
 
 - PiP: Originale Activity- und Service-Logik wiederhergestellt. Diagnose wird in eine lokale Datei geschrieben und kann auf der Startseite exportiert werden.
