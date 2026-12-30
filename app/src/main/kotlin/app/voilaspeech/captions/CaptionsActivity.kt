@@ -9,7 +9,6 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.view.ViewTreeObserver
-import androidx.lifecycle.Lifecycle
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.voilaspeech.R
@@ -85,9 +85,8 @@ class CaptionsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val state by CaptionsService.state.collectAsStateWithLifecycle()
-            Box(Modifier.fillMaxSize()) {
-                state?.let { Captions(it, small, onClose = { finish() }) }
-            }
+            // nothing to see behind the system's question
+            state?.let { Captions(it, small, onClose = ::finish) }
         }
         when {
             CaptionsService.state.value != null -> closeWhenOff()
