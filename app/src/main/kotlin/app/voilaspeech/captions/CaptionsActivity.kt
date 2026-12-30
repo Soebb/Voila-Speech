@@ -52,6 +52,7 @@ import app.voilaspeech.voilaApp
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The live subtitles' window. Asks for the system's consent, starts [CaptionsService] and shrinks to a picture-in-picture
@@ -80,8 +81,18 @@ class CaptionsActivity : ComponentActivity() {
         trace("Service start requested")
         closeWhenOff()
         shrink = true
-        // The result can arrive before the Activity is RESUMED. Wait for the lifecycle, not a frame.
+        // The service starts asynchronously. Do not enter PiP before its state is active.
         lifecycleScope.launch {
+            val active = withTimeoutOrNull(10_000L) {
+                CaptionsService.state.first { it != null }
+            }
+            if (active == null) {
+                trace("Service startup timed out")
+                pipError = "Captions service did not become active."
+                shrink = false
+                return@launch
+            }
+            trace("Service active; waiting for RESUMED")
             lifecycle.withResumed {
                 trace("Consent retry: " + lifecycle.currentState)
                 tryEnterPip()
@@ -156,7 +167,7 @@ class CaptionsActivity : ComponentActivity() {
 
     private fun tryEnterPip() {
         trace("tryEnterPip: shrink=$shrink attempted=$pipAttempted state=${lifecycle.currentState}")
-        if (!shrink || pipAttempted || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        if (!shrink || pipAttempted || CaptionsService.state.value == null || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         shrink = false
         pipAttempted = true
         enterPipWithDiagnostics()
