@@ -135,12 +135,12 @@ class CaptionsActivity : ComponentActivity() {
         if (hasFocus) schedulePipWhenReady()
     }
 
-    /** Enter only after the consent dialog has returned and a focused window has drawn.
+    /** The first attempt requires focus and a draw; retries require a draw but not focus.
      * A posted callback alone can run before the first traversal of the resumed window.
      */
     private fun schedulePipWhenReady() {
         if (!shrink || entryPending || isFinishing || isDestroyed ||
-            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !hasWindowFocus()) return
+            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || (pipAttempts == 0 && !hasWindowFocus())) return
         val decor = getWindow().decorView
         entryPending = true
         val listener = object : ViewTreeObserver.OnDrawListener {
@@ -153,7 +153,7 @@ class CaptionsActivity : ComponentActivity() {
                     removeDrawListener()
                     entryPending = false
                     if (!shrink || isFinishing || isDestroyed) return@post
-                    if (!hasWindowFocus() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    if ((pipAttempts == 0 && !hasWindowFocus()) || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         schedulePipWhenReady()
                         return@post
                     }
