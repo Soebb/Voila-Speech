@@ -49,12 +49,10 @@ class CaptionsService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        PipTrace.add("Service onStartCommand id=$startId")
+        PipFileLog.write(this, "Service start id=$startId")
         startForeground(NOTIFICATION, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        PipTrace.add("Service foreground started")
         val consent = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_CONSENT, Intent::class.java) }
         val p = consent?.let { getSystemService(MediaProjectionManager::class.java).getMediaProjection(RESULT_OK, it) }
-        PipTrace.add("Service projection obtained=${p != null} existing=${projection != null}")
         if (p == null || projection != null) {
             if (projection == null) stopSelf()
             return START_NOT_STICKY
@@ -62,15 +60,11 @@ class CaptionsService : Service() {
         projection = p
         // the user ends it from the status bar, or the screen is locked
         p.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() {
-                PipTrace.add("Projection onStop")
-                stopSelf()
-            }
+            override fun onStop() { PipFileLog.write(this@CaptionsService, "Projection stopped"); stopSelf() }
         }, Handler(Looper.getMainLooper()))
+        PipFileLog.write(this, "Projection acquired")
         _state.value = State()
-        PipTrace.add("Service state active")
         scope.launch {
-            PipTrace.add("Service preparing engine")
             // whatever language is set for dictation: videos speak their own
             val settings = voilaApp.settings.current().copy(autoDetect = true)
             val config = voilaApp.models.engineConfig(settings) ?: return@launch stopSelf()
@@ -124,7 +118,7 @@ class CaptionsService : Service() {
     }
 
     override fun onDestroy() {
-        PipTrace.add("Service onDestroy")
+        PipFileLog.write(this, "Service destroy")
         scope.cancel()
         recorder?.stop()
         listener?.close()
@@ -148,15 +142,4 @@ class CaptionsService : Service() {
         fun start(context: Context, consent: Intent) =
             ContextCompat.startForegroundService(context, Intent(context, CaptionsService::class.java).putExtra(EXTRA_CONSENT, consent))
     }
-}
-
-/** In-process diagnostic history, retained when the PiP Activity is recreated. */
-internal object PipTrace {
-    private val _messages = MutableStateFlow("")
-    val messages: StateFlow<String> = _messages.asStateFlow()
-    fun add(message: String) {
-        val time = android.os.SystemClock.elapsedRealtime()
-        _messages.update { (it + "\n" + "$time $message").trim().lineSequence().toList().takeLast(14).joinToString("\n") }
-    }
-    fun clear() { _messages.value = "" }
 }
