@@ -6,6 +6,8 @@ automatisch zu den Release-Notes auf GitHub.
 
 ## [Unreleased]
 
+- PiP-Diagnose: Fehler beim Öffnen des Bild-in-Bild-Fensters werden auf der Untertitelseite angezeigt.
+
 ## [0.9.7] – 2026-12-21
 
 - **Kein erfundenes „Danke“ mehr:** Auf Slowenisch, Kroatisch und Bosnisch stand nach dem Stoppen fast immer ein
