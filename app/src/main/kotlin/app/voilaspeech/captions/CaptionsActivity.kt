@@ -8,6 +8,9 @@ import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.ViewTreeObserver
+import androidx.lifecycle.Lifecycle
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -41,7 +44,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.voilaspeech.R
@@ -59,6 +61,8 @@ class CaptionsActivity : ComponentActivity() {
     private var small by mutableStateOf(false)
     /** The consent is given: become small as soon as this window is in front again. */
     private var shrink = false
+    private var entryPending = false
+    private var drawListener: ViewTreeObserver.OnDrawListener? = null
 
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) askToRecord() else finishLogged("microphone permission denied")
@@ -71,6 +75,7 @@ class CaptionsActivity : ComponentActivity() {
         CaptionsService.start(this, consent)
         closeWhenOff()
         shrink = true
+        schedulePipWhenReady()
     }
 
     private val window get() = PictureInPictureParams.Builder().setAspectRatio(Rational(21, 9)).apply {
@@ -132,11 +137,6 @@ class CaptionsActivity : ComponentActivity() {
         PipFileLog.write(this, "Activity start pip=$isInPictureInPictureMode")
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        PipFileLog.write(this, "Window focus=$hasFocus pip=$isInPictureInPictureMode")
-    }
-
 override fun onResume() {
         super.onResume()
         PipFileLog.write(this, "Activity resume")
@@ -154,12 +154,52 @@ override fun onResume() {
 
     override fun onPostResume() {
         super.onPostResume()
-        if (shrink) {
-            shrink = false
-            // without the small window the subtitles stay on a page of their own
-            PipFileLog.write(this, "onPostResume: requesting PiP")
-            runCatching { enterPictureInPictureMode(window) }.onSuccess { PipFileLog.write(this, "PiP request result=$it") }.onFailure { PipFileLog.write(this, "PiP error: $it") }
+        schedulePipWhenReady()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        PipFileLog.write(this, "Window focus=$hasFocus pip=$isInPictureInPictureMode")
+        if (hasFocus) schedulePipWhenReady()
+    }
+
+    /** Enter only after the consent dialog has returned and a focused window has drawn.
+     * A posted callback alone can run before the first traversal of the resumed window.
+     */
+    private fun schedulePipWhenReady() {
+        if (!shrink || entryPending || isFinishing || isDestroyed ||
+            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !hasWindowFocus()) return
+        val decor = getWindow().decorView
+        entryPending = true
+        val listener = object : ViewTreeObserver.OnDrawListener {
+            override fun onDraw() {
+                // Removing an OnDrawListener during dispatch is not allowed.
+                decor.post {
+                    removeDrawListener()
+                    entryPending = false
+                    if (!shrink || isFinishing || isDestroyed) return@post
+                    if (!hasWindowFocus() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        schedulePipWhenReady()
+                        return@post
+                    }
+                    shrink = false
+                    PipFileLog.write(this@CaptionsActivity, "Draw completed; requesting PiP")
+                    runCatching { enterPictureInPictureMode(window) }
+                        .onSuccess { PipFileLog.write(this@CaptionsActivity, "PiP request result=$it") }
+                        .onFailure { PipFileLog.write(this@CaptionsActivity, "PiP error: $it") }
+                }
+            }
         }
+        drawListener = listener
+        decor.viewTreeObserver.addOnDrawListener(listener)
+        decor.invalidate()
+    }
+
+    private fun removeDrawListener() {
+        val listener = drawListener ?: return
+        val observer = getWindow().decorView.viewTreeObserver
+        if (observer.isAlive) observer.removeOnDrawListener(listener)
+        drawListener = null
     }
 
     // from the page back to the small window; Android 12+ does it by itself
@@ -178,6 +218,7 @@ override fun onResume() {
     }
 
     override fun onDestroy() {
+        removeDrawListener()
         PipFileLog.write(this, "Activity destroy finishing=$isFinishing")
         if (isFinishing) stopService(Intent(this, CaptionsService::class.java))
         super.onDestroy()
