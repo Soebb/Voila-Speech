@@ -59,10 +59,7 @@ import kotlinx.coroutines.launch
 class CaptionsActivity : ComponentActivity() {
     private var small by mutableStateOf(false)
     private var pipError by mutableStateOf<String?>(null)
-    private var diagnostic by mutableStateOf("")
-    private fun trace(message: String) {
-        diagnostic = (diagnostic + "\n" + message).trim().takeLast(1800)
-    }
+    private fun trace(message: String) = PipTrace.add(message)
     /** The consent is given: become small as soon as this window is in front again. */
     private var shrink = false
     private var pipAttempted = false
@@ -92,16 +89,18 @@ class CaptionsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        trace("Activity onCreate saved=${savedInstanceState != null}")
         setContent {
             val state by CaptionsService.state.collectAsStateWithLifecycle()
+            val diagnostic by PipTrace.messages.collectAsStateWithLifecycle()
             // nothing to see behind the system's question
             Box(Modifier.fillMaxSize()) {
                 state?.let { Captions(it, small, onClose = ::finish) }
                 if (!small && diagnostic.isNotEmpty()) {
                     BasicText(
-                        text = diagnostic + "\nTap to dismiss",
+                        text = diagnostic + "\nTap to clear",
                         modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding()
-                            .background(Color(0xFF9B1C1C)).clickable { diagnostic = "" }.padding(12.dp),
+                            .background(Color(0xFF9B1C1C)).clickable { PipTrace.clear() }.padding(12.dp),
                         style = TextStyle(color = Color.White, fontSize = 14.sp),
                     )
                 }
@@ -163,6 +162,7 @@ class CaptionsActivity : ComponentActivity() {
             return
         }
         try {
+            trace("Before enterPiP serviceActive=${CaptionsService.state.value != null} finishing=$isFinishing")
             pipError = if (enterPictureInPictureMode(pipParams)) null
                 else "PiP: Android returned false (entry rejected)."
             trace(pipError ?: "PiP entry accepted")
@@ -175,13 +175,35 @@ class CaptionsActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         trace("onPictureInPictureModeChanged: $isInPictureInPictureMode")
+        trace("PiP callback lifecycle=" + lifecycle.currentState)
         small = isInPictureInPictureMode
         if (isInPictureInPictureMode) setPictureInPictureParams(pipParams)
         // the window was closed, not enlarged
         else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finish()
     }
 
+    override fun onStart() {
+        super.onStart()
+        trace("Activity onStart")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        trace("Activity onResume")
+    }
+
+    override fun onPause() {
+        trace("Activity onPause")
+        super.onPause()
+    }
+
+    override fun onStop() {
+        trace("Activity onStop")
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        trace("Activity onDestroy finishing=$isFinishing")
         if (isFinishing) stopService(Intent(this, CaptionsService::class.java))
         super.onDestroy()
     }
