@@ -13,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -83,8 +84,16 @@ class CaptionsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val state by CaptionsService.state.collectAsStateWithLifecycle()
-            // nothing to see behind the system's question
-            state?.let { Captions(it, small, onClose = { finishLogged("close button") }) }
+            val diagnostic by PipFileLog.messages.collectAsStateWithLifecycle()
+            Box(Modifier.fillMaxSize()) {
+                state?.let { Captions(it, small, onClose = { finishLogged("close button") }) }
+                if (!small && diagnostic.isNotEmpty()) {
+                    BasicText(text = diagnostic + "\nTap to clear",
+                        modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding()
+                            .background(Color(0xFF9B1C1C)).clickable { PipFileLog.clear() }.padding(12.dp),
+                        style = TextStyle(color = Color.White, fontSize = 14.sp))
+                }
+            }
         }
         when {
             CaptionsService.state.value != null -> closeWhenOff()
