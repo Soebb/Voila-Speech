@@ -6,6 +6,8 @@ automatisch zu den Release-Notes auf GitHub.
 
 ## [Unreleased]
 
+- PiP: Nach der Aufnahmefreigabe auf RESUMED warten; Diagnose erst nach der Freigabe anzeigen.
+
 - PiP-Diagnose: Zeitstempel und Activity-/Service-Lebenszyklus im sichtbaren Verlauf (letzte 14 Zeilen).
 
 - PiP-Diagnose: Ablauf und Fehler werden auf der Untertitelseite angezeigt, bis die Meldung angetippt wird.
