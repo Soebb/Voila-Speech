@@ -6,23 +6,7 @@ automatisch zu den Release-Notes auf GitHub.
 
 ## [Unreleased]
 
-- PiP: Eintritt erst nach Fokus und erstem Zeichnen des Fensters; Live-Log und Datei-Export bleiben verfügbar.
-
-- PiP: Live-Diagnoseanzeige für den Timing-Vergleich wieder aktiviert; Datei-Export bleibt erhalten.
-
-- PiP: Datei-Diagnose um Fensterfokus, Sichtbarkeit und Gründe für Activity-/Service-Ende erweitert.
-
-- PiP: Originale Activity- und Service-Logik wiederhergestellt. Diagnose wird in eine lokale Datei geschrieben und kann auf der Startseite exportiert werden.
-
-- PiP: RESUMED-Wartebedingung entfernt; weiterhin auf aktiven Untertiteldienst warten.
-
-- PiP: Auf aktiven Untertiteldienst vor dem Eintritt warten (maximal 10 Sekunden).
-
-- PiP: Nach der Aufnahmefreigabe auf RESUMED warten; Diagnose erst nach der Freigabe anzeigen.
-
-- PiP-Diagnose: Zeitstempel und Activity-/Service-Lebenszyklus im sichtbaren Verlauf (letzte 14 Zeilen).
-
-- PiP-Diagnose: Ablauf und Fehler werden auf der Untertitelseite angezeigt, bis die Meldung angetippt wird.
+- PiP: Untertitel-Fenster erst nach Fokus und erstem Zeichnen in den Bild-in-Bild-Modus wechseln.
 
 ## [0.9.7] – 2026-12-21
 
