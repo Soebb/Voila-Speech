@@ -74,7 +74,7 @@ class CaptionsActivity : ComponentActivity() {
         closeWhenOff()
         shrink = true
         // The result may arrive after onPostResume. Retry on the next UI frame.
-        window.decorView.post { tryEnterPip() }
+        getWindow().decorView.post { tryEnterPip() }
     }
 
     private val window get() = PictureInPictureParams.Builder().setAspectRatio(Rational(21, 9)).apply {
@@ -147,12 +147,6 @@ class CaptionsActivity : ComponentActivity() {
 
     private fun enterPipWithDiagnostics() {
         pipError = "Trying PiP…"
-        if (Build.VERSION.SDK_INT >= 26 && !getSystemService(android.app.AppOpsManager::class.java).let {
-                it.checkOpNoThrow(android.app.AppOpsManager.OPSTR_PICTURE_IN_PICTURE, android.os.Process.myUid(), packageName) == android.app.AppOpsManager.MODE_ALLOWED
-            }) {
-            pipError = "PiP: permission is not allowed by Android."
-            return
-        }
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
             pipError = "PiP: device does not report picture-in-picture support."
             return
