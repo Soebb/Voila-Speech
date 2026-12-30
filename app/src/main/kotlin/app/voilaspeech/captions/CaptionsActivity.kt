@@ -8,7 +8,6 @@ import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
-import android.view.ViewTreeObserver
 import androidx.lifecycle.Lifecycle
 import android.util.Rational
 import androidx.activity.ComponentActivity
@@ -59,8 +58,6 @@ class CaptionsActivity : ComponentActivity() {
     private var small by mutableStateOf(false)
     /** The consent is given: become small as soon as this window is in front again. */
     private var shrink = false
-    private var entryPending = false
-    private var drawListener: ViewTreeObserver.OnDrawListener? = null
 
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) askToRecord() else finish()
@@ -126,41 +123,12 @@ class CaptionsActivity : ComponentActivity() {
         if (hasFocus) schedulePipWhenReady()
     }
 
-    /** Enter after the focused window has drawn. */
+    /** Enter once the activity is resumed and its window has focus. */
     private fun schedulePipWhenReady() {
-        if (!shrink || entryPending || isFinishing || isDestroyed ||
+        if (!shrink || isFinishing || isDestroyed ||
             !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !hasWindowFocus()) return
-        val decor = getWindow().decorView
-        entryPending = true
-        val listener = object : ViewTreeObserver.OnDrawListener {
-            private var fired = false
-            override fun onDraw() {
-                if (fired) return
-                fired = true
-                // Removing an OnDrawListener during dispatch is not allowed.
-                decor.post {
-                    removeDrawListener()
-                    entryPending = false
-                    if (!shrink || isFinishing || isDestroyed) return@post
-                    if (!hasWindowFocus() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                        schedulePipWhenReady()
-                        return@post
-                    }
-                    shrink = false
-                    runCatching { enterPictureInPictureMode(window) }
-                }
-            }
-        }
-        drawListener = listener
-        decor.viewTreeObserver.addOnDrawListener(listener)
-        decor.invalidate()
-    }
-
-    private fun removeDrawListener() {
-        val listener = drawListener ?: return
-        val observer = getWindow().decorView.viewTreeObserver
-        if (observer.isAlive) observer.removeOnDrawListener(listener)
-        drawListener = null
+        shrink = false
+        runCatching { enterPictureInPictureMode(window) }
     }
 
     // from the page back to the small window; Android 12+ does it by itself
@@ -174,7 +142,6 @@ class CaptionsActivity : ComponentActivity() {
         small = isInPictureInPictureMode
         if (isInPictureInPictureMode) {
             shrink = false
-            entryPending = false
             setPictureInPictureParams(window)
         }
         // the window was closed, not enlarged
@@ -182,7 +149,6 @@ class CaptionsActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        removeDrawListener()
         if (isFinishing) stopService(Intent(this, CaptionsService::class.java))
         super.onDestroy()
     }
