@@ -70,7 +70,7 @@ internal class LiveTranslation private constructor(
                             continue
                         }
                         if (lines.previous != previousSource) {
-                            previousResult = if (lines.previous == currentSource) currentResult else ""
+                            previousResult = if (lines.previous == currentSource && draftSource == currentSource) draftResult else ""
                             previousSource = lines.previous
                         }
                         if (lines.current != draftSource && !lines.current.startsWith(draftSource)) {
