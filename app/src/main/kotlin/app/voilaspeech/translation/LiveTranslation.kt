@@ -15,6 +15,7 @@ internal class LiveTranslation private constructor(
     private val target: String,
     private val threads: Int,
     private val beam: Int,
+    private val smooth: Boolean,
     private val publish: (CaptionLines) -> Unit,
 ) {
     private data class Request(val id: Long, val lines: CaptionLines, val offeredAt: Long)
@@ -34,6 +35,9 @@ internal class LiveTranslation private constructor(
                     var previousSource = ""
                     var previousResult = ""
                     var lastStart = 0L
+                    var draftSource = ""
+                    var draftResult = ""
+                    var draftShown = ""
                     for (first in input) {
                         var request = first
                         // Let a burst of partial recognition updates settle before
@@ -59,6 +63,7 @@ internal class LiveTranslation private constructor(
                         if (lines.current.isBlank()) {
                             currentSource = ""; currentResult = ""
                             previousSource = ""; previousResult = ""
+                            draftSource = ""; draftResult = ""; draftShown = ""
                             withContext(Dispatchers.Main.immediate) {
                                 if (!closed && request.id == generation.get()) publish(CaptionLines())
                             }
@@ -67,6 +72,9 @@ internal class LiveTranslation private constructor(
                         if (lines.previous != previousSource) {
                             previousResult = if (lines.previous == currentSource) currentResult else ""
                             previousSource = lines.previous
+                        }
+                        if (lines.current != draftSource && !lines.current.startsWith(draftSource)) {
+                            draftResult = ""; draftShown = ""
                         }
                         currentSource = lines.current
                         currentResult = ""
@@ -83,7 +91,13 @@ internal class LiveTranslation private constructor(
                         lastStart = android.os.SystemClock.elapsedRealtime()
                         val result = translator.translate(lines.current, beam, 0)
                         if (request.id != generation.get()) continue
-                        currentResult = result
+                        if (smooth) {
+                            val stable = stablePrefix(draftResult, result)
+                            if (stable.startsWith(draftShown)) draftShown = stable
+                            currentResult = draftShown
+                        } else currentResult = result
+                        draftSource = lines.current
+                        draftResult = result
                         val output = CaptionLines(previousResult, currentResult)
                         withContext(Dispatchers.Main.immediate) {
                             if (!closed && request.id == generation.get()) publish(output)
@@ -116,6 +130,15 @@ internal class LiveTranslation private constructor(
     }
 
     companion object {
+        private fun stablePrefix(old: String, new: String): String {
+            val a = old.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val b = new.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val count = a.zip(b).takeWhile { (x, y) ->
+                x.trimEnd('.', '!', '?', ',', '…', '。', '؟').equals(y.trimEnd('.', '!', '?', ',', '…', '。', '؟'), ignoreCase = true)
+            }.size
+            return b.take(count).joinToString(" ").trimEnd('.', '!', '?', ',', '…', '。', '؟')
+        }
+
         fun create(context: Context, publish: (CaptionLines) -> Unit): LiveTranslation? {
             val prefs = TranslationModels.prefs(context)
             if (!prefs.getBoolean("enabled", false)) return null
@@ -125,7 +148,8 @@ internal class LiveTranslation private constructor(
             if (source == target || !models.isInstalled(source, target)) return null
             return LiveTranslation(models, source, target,
                 prefs.getInt("threads", 2).coerceIn(1, 8),
-                prefs.getInt("beam", 1).coerceIn(1, 4), publish)
+                prefs.getInt("beam", 1).coerceIn(1, 4),
+                prefs.getBoolean("smooth", true), publish)
         }
     }
 }
