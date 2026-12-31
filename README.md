@@ -141,3 +141,5 @@ Automatic push builds are disabled for this branch. Manual workflow dispatch rem
 ## Incremental session experiment
 
 Live recognition snapshots are submitted to `IncrementalTranslationSession` after the configured debounce (default 250 ms). New input cancels the obsolete revision; cumulative results replace the current caption, with generation checks before publication. Previous captions are translated separately and cached. The session API currently starts a fresh native stream for each revision; it does not yet reuse encoder/decoder state across revisions. The recognizer does not expose a final marker, so no artificial finish event is sent. Settings and overlay behavior remain unchanged. Device testing and a manual build are still required.
+
+Cumulative snapshots replace the caption, including any revised suffix. Identical consecutive outputs are suppressed. The library's stablePrefix is best-effort within a revision, so it is not permanently committed or carried across revisions. The session closes on shutdown; native decoding is cooperatively cancelled. Device testing is required to verify shutdown during an active decode.
