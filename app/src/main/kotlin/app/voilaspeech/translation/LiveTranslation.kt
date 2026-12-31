@@ -8,7 +8,7 @@ import org.soebb.tinytranslate.ModelManager
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
-/** Fixed-input native streams; only the newest hypothesis may update the overlay. */
+/** Offline, whole-text translation; only the newest hypothesis may update the overlay. */
 internal class LiveTranslation private constructor(
     private val models: ModelManager,
     private val source: String,
@@ -81,16 +81,12 @@ internal class LiveTranslation private constructor(
                             }
                         }
                         lastStart = android.os.SystemClock.elapsedRealtime()
-                        translator.stream(lines.current, beam, 0, false).use { stream ->
-                            while (isActive && request.id == generation.get()) {
-                                val next = stream.next() ?: break
-                                if (request.id != generation.get()) break
-                                currentResult = next
-                                val output = CaptionLines(previousResult, currentResult)
-                                withContext(Dispatchers.Main.immediate) {
-                                    if (!closed && request.id == generation.get()) publish(output)
-                                }
-                            }
+                        val result = translator.translate(lines.current, beam, 0)
+                        if (request.id != generation.get()) continue
+                        currentResult = result
+                        val output = CaptionLines(previousResult, currentResult)
+                        withContext(Dispatchers.Main.immediate) {
+                            if (!closed && request.id == generation.get()) publish(output)
                         }
                     }
                 }
