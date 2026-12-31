@@ -122,4 +122,4 @@ The native translator streams cumulative, revisable output for each current subt
 
 ## Offline translation experiment
 
-See [TinyTranslate offline translation](docs/tinytranslate-offline.md) for the experimental whole-text translation settings and behavior.
+This branch uses Fast output streaming: the current line is displayed as cumulative native stream results arrive, without waiting for stable prefixes or a complete translation. The previous line is translated first when needed. The input is still a complete recognition hypothesis, not incremental native input. Threads and beam settings remain available in Translation models; there is no Smooth mode. Restart floating captions after changing settings. Compare with the tinytranslate-offline branch for whole-text translation.
