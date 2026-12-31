@@ -123,3 +123,7 @@ The native translator streams cumulative, revisable output for each current subt
 ## Offline translation experiment
 
 This branch uses Fast output streaming: the current line is displayed as cumulative native stream results arrive, without waiting for stable prefixes or a complete translation. The previous line is translated first when needed. The input is still a complete recognition hypothesis, not incremental native input. Threads and beam settings remain available in Translation models; there is no Smooth mode. Restart floating captions after changing settings. Compare with the tinytranslate-offline branch for whole-text translation.
+
+## Balanced stream experiment
+
+Based on fast-stream: native translation continues at its existing speed. A separate main-thread display scheduler holds a readable caption on detected sentence transitions for 1.2–3.5 seconds (based on the displayed character count). While holding, newer drafts replace the pending draft rather than accumulating in a queue. Updates within the same sentence remain live. A blank caption clears the display. This is a heuristic based on the previous/current lines, not a recognizer final flag; device testing is needed. The previous line can still require a full translation. No guarantee that every sentence is shown during rapid speech.
