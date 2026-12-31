@@ -15,6 +15,7 @@ internal class LiveTranslation private constructor(
     private val target: String,
     private val threads: Int,
     private val beam: Int,
+    private val previousFirst: Boolean,
     private val publish: (CaptionLines) -> Unit,
 ) {
     private data class Request(val id: Long, val lines: CaptionLines)
@@ -57,6 +58,16 @@ internal class LiveTranslation private constructor(
                             previousResult = if (lines.previous == currentSource) currentResult else ""
                             previousSource = lines.previous
                         }
+                        // Optionally finish the previous line before starting the current one.
+                        if (previousFirst && previousSource.isNotBlank() && previousResult.isBlank()) {
+                            val result = translator.translate(previousSource, beam, 0)
+                            if (request.id != generation.get()) continue
+                            previousResult = result
+                            val output = CaptionLines(previousResult, currentResult)
+                            withContext(Dispatchers.Main.immediate) {
+                                if (!closed && request.id == generation.get()) publish(output)
+                            }
+                        }
                         currentSource = lines.current
                         currentResult = ""
                         lastStart = android.os.SystemClock.elapsedRealtime()
@@ -72,7 +83,7 @@ internal class LiveTranslation private constructor(
                             }
                         }
                         // Fill a missing previous line only after the current stream, never before it.
-                        if (request.id == generation.get() && previousSource.isNotBlank() && previousResult.isBlank()) {
+                        if (!previousFirst && request.id == generation.get() && previousSource.isNotBlank() && previousResult.isBlank()) {
                             val result = translator.translate(previousSource, beam, 0)
                             if (request.id == generation.get()) {
                                 previousResult = result
@@ -119,7 +130,8 @@ internal class LiveTranslation private constructor(
             if (source == target || !models.isInstalled(source, target)) return null
             return LiveTranslation(models, source, target,
                 prefs.getInt("threads", 2).coerceIn(1, 8),
-                prefs.getInt("beam", 1).coerceIn(1, 4), publish)
+                prefs.getInt("beam", 1).coerceIn(1, 4),
+                prefs.getBoolean("previous_first", false), publish)
         }
     }
 }
