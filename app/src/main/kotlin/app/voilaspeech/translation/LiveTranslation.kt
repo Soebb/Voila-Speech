@@ -184,7 +184,10 @@ internal class LiveTranslation private constructor(
             return LiveTranslation(models, source, target,
                 prefs.getInt("threads", 2).coerceIn(1, 8),
                 prefs.getInt("beam", 1).coerceIn(1, 4),
-                prefs.getInt("stream_delay_ms", 250).takeIf { it in listOf(150, 200, 250, 300, 350, 450, 600) }?.toLong() ?: 250L,\n                prefs.getInt("min_reading_ms", 1200).coerceAtLeast(0).toLong(),\n                prefs.getInt("max_reading_ms", 3500).coerceAtLeast(prefs.getInt("min_reading_ms", 1200)).toLong(), publish)
+                prefs.getInt("stream_delay_ms", 250).takeIf { it in listOf(150, 200, 250, 300, 350, 450, 600) }?.toLong() ?: 250L,
+                prefs.getInt("min_reading_ms", 1200).coerceAtLeast(0).toLong(),
+                prefs.getInt("max_reading_ms", 3500).coerceAtLeast(prefs.getInt("min_reading_ms", 1200)).toLong(),
+                publish)
         }
     }
 }
