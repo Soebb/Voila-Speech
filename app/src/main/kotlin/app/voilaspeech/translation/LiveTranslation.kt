@@ -17,7 +17,7 @@ internal class LiveTranslation private constructor(
     private val beam: Int,
     private val publish: (CaptionLines) -> Unit,
 ) {
-    private data class Request(val id: Long, val lines: CaptionLines)
+    private data class Request(val id: Long, val lines: CaptionLines, val offeredAt: Long)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val input = Channel<Request>(Channel.CONFLATED)
     private val generation = AtomicLong()
@@ -36,12 +36,23 @@ internal class LiveTranslation private constructor(
                     var lastStart = 0L
                     for (first in input) {
                         var request = first
-                        // Coalesce rapid ASR updates; do not queue obsolete work.
-                        val wait = 250L - (android.os.SystemClock.elapsedRealtime() - lastStart)
-                        if (wait > 0) delay(wait)
-                        while (true) {
-                            val newer = input.tryReceive().getOrNull() ?: break
-                            request = newer
+                        // Let a burst of partial recognition updates settle before
+                        // starting a fixed-input native stream. Bound the wait so
+                        // continuous speech cannot postpone translation indefinitely.
+                        val burstStart = android.os.SystemClock.elapsedRealtime()
+                        while (isActive) {
+                            while (true) {
+                                val newer = input.tryReceive().getOrNull() ?: break
+                                request = newer
+                            }
+                            if (request.id != generation.get()) break
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            val startAfter = maxOf(
+                                lastStart + 250L,
+                                minOf(request.offeredAt + 120L, burstStart + 500L)
+                            )
+                            if (now >= startAfter) break
+                            delay(startAfter - now)
                         }
                         if (request.id != generation.get()) continue
                         val lines = request.lines
@@ -99,7 +110,7 @@ internal class LiveTranslation private constructor(
         if (next == lastOffered) return
         lastOffered = next
         val id = generation.incrementAndGet()
-        input.trySend(Request(id, next))
+        input.trySend(Request(id, next, android.os.SystemClock.elapsedRealtime()))
     }
 
     fun close() {
