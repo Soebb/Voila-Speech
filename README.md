@@ -60,7 +60,7 @@ tinyasr-Repository entspricht (zunächst ein festgelegter Commit, danach der neu
 
 `RECORD_AUDIO` (nur während des Diktierens), `INTERNET` (nur für Download und Update der Sprachpakete und der App von
 GitHub, nur HTTPS; aus F-Droid installiert, fragt die App dort nach neuen Versionen), `ACCESS_NETWORK_STATE` (damit
-automatische Updates auf WLAN warten) und `REQUEST_INSTALL_PACKAGES` (damit die App sich auf Wunsch selbst aktualisiert,
+automatische Updates auf WLAN warten) und `REQUEST_INSTALL_PACKAGES` (damit sich die App auf Wunsch selbst aktualisiert,
 wenn sie nicht aus einem Store stammt). Kein Backup, keine Analytics.
 Einziger Hintergrundjob ist die Update-Prüfung, abschaltbar in den Einstellungen.
 
@@ -126,4 +126,4 @@ This branch uses Fast output streaming: the current line is displayed as cumulat
 
 ## Balanced stream experiment
 
-Based on fast-stream: native translation continues at its existing speed. A separate main-thread display scheduler holds a readable caption on detected sentence transitions for 1.2–3.5 seconds (based on the displayed character count). While holding, newer drafts replace the pending draft rather than accumulating in a queue. Updates within the same sentence remain live. A blank caption clears the display. This is a heuristic based on the previous/current lines, not a recognizer final flag; device testing is needed. The previous line can still require a full translation. No guarantee that every sentence is shown during rapid speech.
+Based on fast-stream, this variant keeps native translation speed unchanged and separates the two display lines. The current sentence appears and updates immediately as cumulative stream results arrive. When a sentence moves into the previous line, it remains visible for 1.2–3.5 seconds (based on its translated character count), then disappears without delaying or queuing the current sentence. At most the previous and current sentence are shown; if speech advances quickly, older previous lines are not queued. The reading timer starts when a sentence first appears as the previous line, not when it first appeared as current. This is a heuristic based on the previous/current lines, not a recognizer final flag; device testing is needed.
