@@ -123,3 +123,17 @@ The native translator streams cumulative, revisable output for each current subt
 ## Offline translation experiment
 
 This branch uses Fast output streaming: the current line is displayed as cumulative native stream results arrive, without waiting for stable prefixes or a complete translation. The previous line is translated first when needed. The input is still a complete recognition hypothesis, not incremental native input. Threads and beam settings remain available in Translation models; there is no Smooth mode. Restart floating captions after changing settings. Compare with the tinytranslate-offline branch for whole-text translation.
+
+
+## Experimental TinyTranslate source integration
+
+This branch pins the `tinytranslate-android` Git submodule to the `experimental-incremental-translation` branch commit `4693b6471f55f2458eba78774f6cd4d9dfe7eeb4` and uses its local Android bridge module instead of the Maven Central artifact. The experimental `IncrementalTranslationSession` API is therefore available to the app. The existing live-caption translation flow has not yet been migrated to that API.
+
+The native static libraries are built from the submodule's Rust source before the Android Gradle build. On Linux, macOS or WSL, install Android NDK `27.2.12479018`, then run:
+
+```bash
+ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" bash tinytranslate-android/scripts/build-android-native.sh
+./gradlew :app:assembleDebug
+```
+
+The GitHub Actions build checks out the pinned submodule, builds its native libraries, and then builds the app. The app's existing Rust speech-recognition core remains separate.
