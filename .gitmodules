@@ -1,0 +1,4 @@
+[submodule "tinytranslate-android"]
+	path = tinytranslate-android
+	url = https://github.com/Soebb/tinytranslate-android.git
+	branch = experimental-incremental-translation
