@@ -62,6 +62,8 @@ fun SettingsScreen(
     val status by vm.updateStatus.collectAsStateWithLifecycle()
     val lastCheck by vm.lastUpdateCheck.collectAsStateWithLifecycle()
     val release by vm.appRelease.collectAsStateWithLifecycle()
+    var translationOpen by remember { mutableStateOf(false) }
+    if (translationOpen) app.voilaspeech.translation.TranslationSettings { translationOpen = false }
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
 
     Scaffold(
@@ -99,6 +101,16 @@ fun SettingsScreen(
                             ExtraRow(extra, done = state.isDone(extra), onAction = { onAction(extra) }, onDismiss = null, amongTiles = true)
                         }
                     }
+                }
+            }
+            item(key = "translation") {
+                Group("Live translation") {
+                    ListItem(
+                        modifier = Modifier.clickable { translationOpen = true },
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        supportingContent = { Text("TinyTranslate") },
+                        trailingContent = { Icon(painterResource(R.drawable.ic_chevron_right), null) },
+                    ) { Text("Translation models") }
                 }
             }
             item(key = "keyboard") {

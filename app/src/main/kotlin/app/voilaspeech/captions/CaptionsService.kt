@@ -20,6 +20,7 @@ import android.os.Process
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import app.voilaspeech.translation.LiveTranslation
 import app.voilaspeech.R
 import app.voilaspeech.engine.MicRecorder
 import app.voilaspeech.voilaApp
@@ -46,6 +47,7 @@ class CaptionsService : Service() {
     private var recorder: MicRecorder? = null
     private var listener: CaptionListener? = null
     private var floating: FloatingCaptions? = null
+    private var translation: LiveTranslation? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -84,7 +86,17 @@ class CaptionsService : Service() {
     }
 
     private fun listen(projection: MediaProjection, config: String) {
-        val captions = CaptionListener(config) { lines, lang -> _state.update { it?.copy(lines = lines, lang = lang) } }
+        val translator = LiveTranslation.create(this) { lines ->
+            _state.update { it?.copy(lines = lines) }
+        }
+        translation = translator
+        val captions = CaptionListener(config) { lines, lang ->
+            if (translator == null) _state.update { it?.copy(lines = lines, lang = lang) }
+            else {
+                _state.update { it?.copy(lang = lang) }
+                translator.offer(lines, lang)
+            }
+        }
         listener = captions
         val audio = MicRecorder(captions::onAudio, source = { playback(projection) }, patienceMs = null) { e ->
             Log.w(TAG, "captions failed", e)
@@ -127,6 +139,8 @@ class CaptionsService : Service() {
     }
 
     override fun onDestroy() {
+        translation?.close()
+        translation = null
         scope.cancel()
         floating?.close()
         floating = null
