@@ -21,4 +21,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "VoilaSpeech"
-include(":app")
+include(":app", ":tinytranslate-android")
+project(":tinytranslate-android").projectDir = file("tinytranslate-android/android/bridge")
