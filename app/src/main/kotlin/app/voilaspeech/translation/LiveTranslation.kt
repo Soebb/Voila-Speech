@@ -25,54 +25,59 @@ internal class LiveTranslation private constructor(
     @Volatile private var closed = false
     private var lastOffered: CaptionLines? = null // audio thread only
 
-    // Main-thread display pacing is independent of native translation speed.
+    // Previous-line reading time never delays the live current-line stream.
     private val displayScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var displayed: CaptionLines? = null
-    private var pending: CaptionLines? = null
-    private var displayJob: Job? = null
-    private var visibleSince = 0L
+    private var trackedPrevious: String? = null
+    private var previousExpired = false
+    private var previousExpiryJob: Job? = null
 
     private fun display(output: CaptionLines) {
         if (closed) return
         if (output.current.isBlank() && output.previous.isBlank()) {
-            displayJob?.cancel()
-            pending = null
+            previousExpiryJob?.cancel()
+            previousExpiryJob = null
+            trackedPrevious = null
+            previousExpired = false
             displayed = null
             publish(output)
             return
         }
-        // A completed previous line alone is not a new readable caption.
-        // Keep the current caption until the new stream produces text.
-        if (output.current.isBlank()) return
-        val old = displayed
-        // A new previous line means the recognizer has moved to another sentence.
-        // Partial updates of the same sentence should remain immediate.
-        val changedSentence = old != null && output.previous.isNotBlank() &&
-            output.previous != old.previous && output.current != old.current
-        if (changedSentence || displayJob?.isActive == true) {
-            pending = output
-            if (displayJob?.isActive == true) return
-            val readingMs = (1200L + (old?.current?.length ?: 0) * 35L).coerceIn(1200L, 3500L)
-            val remaining = readingMs - (android.os.SystemClock.elapsedRealtime() - visibleSince)
-            if (remaining > 0) {
-                displayJob = displayScope.launch {
-                    delay(remaining)
-                    val latest = pending
-                    pending = null
-                    displayJob = null
-                    if (!closed && latest != null) {
+
+        val nextPrevious = output.previous.takeIf { it.isNotBlank() }
+        if (nextPrevious != trackedPrevious) {
+            previousExpiryJob?.cancel()
+            previousExpiryJob = null
+            trackedPrevious = nextPrevious
+            previousExpired = false
+
+            if (nextPrevious != null) {
+                val readingMs = (1200L + nextPrevious.length * 35L).coerceIn(1200L, 3500L)
+                previousExpiryJob = displayScope.launch {
+                    delay(readingMs)
+                    if (!closed && trackedPrevious == nextPrevious) {
+                        previousExpired = true
+                        // If the current translation has not arrived yet, keep the old line
+                        // visible in the current slot instead of clearing the overlay.
+                        val current = displayed?.current.orEmpty()
+                        val latest = if (current.isBlank()) {
+                            CaptionLines(current = nextPrevious)
+                        } else {
+                            CaptionLines(current = current)
+                        }
                         displayed = latest
-                        visibleSince = android.os.SystemClock.elapsedRealtime()
                         publish(latest)
                     }
                 }
-                return
             }
-            pending = null
         }
-        if (old == null || changedSentence) visibleSince = android.os.SystemClock.elapsedRealtime()
-        displayed = output
-        publish(output)
+
+        // Publish every current-line update immediately. The previous line is an
+        // independent, temporary second line and is never queued behind this stream.
+        val visiblePrevious = nextPrevious?.takeUnless { previousExpired }.orEmpty()
+        val latest = CaptionLines(previous = visiblePrevious, current = output.current)
+        displayed = latest
+        publish(latest)
     }
 
     init {
