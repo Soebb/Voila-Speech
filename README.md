@@ -109,3 +109,10 @@ VAD: Silero VAD (MIT).
 ### Floating subtitles (test)
 
 Start Captions from the app or Quick Settings tile. Allow “Display over other apps”, microphone access and Android's screen/audio capture consent. The draggable subtitle window appears over other apps; drag its top bar to move it and use × or the tile to stop. Android may block capture for protected content. This feature displays recognized speech only; translation is not included.
+
+
+## TinyTranslate live-caption experiment
+
+In Settings → Live translation → Translation models, choose the spoken and target languages, download the direction's packs, and enable translation. Restart floating captions after changing the setting. The recognizer still detects the spoken language; translation runs only when it matches the selected source. Otherwise the overlay waits for matching speech. Disable translation to show the original transcript.
+
+The native translator streams cumulative, revisable output for each current subtitle line. A new recognition hypothesis replaces the old stream; the previous line is retained where possible. Translation is performed off the main thread with beam size 2 and two threads. The source and target packs are shared between directions; deleting language packs removes them for all directions. Model downloads require a network connection; translation itself runs offline. This is an experimental implementation and requires device testing.
