@@ -34,6 +34,7 @@ internal fun TranslationSettings(onClose: () -> Unit) {
     var enabled by rememberSaveable { mutableStateOf(prefs.getBoolean("enabled", false)) }
     var threads by rememberSaveable { mutableIntStateOf(prefs.getInt("threads", 2).coerceIn(1, 8)) }
     var beam by rememberSaveable { mutableIntStateOf(prefs.getInt("beam", 1).coerceIn(1, 4)) }
+    var smooth by rememberSaveable { mutableStateOf(prefs.getBoolean("smooth", true)) }
     var picker by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(-1) }
@@ -41,7 +42,7 @@ internal fun TranslationSettings(onClose: () -> Unit) {
     var revision by remember { mutableIntStateOf(0) }
     val installed = remember(source, target, revision) { source != target && models.isInstalled(source, target) }
     fun save() {
-        prefs.edit().putString("source", source).putString("target", target).putBoolean("enabled", enabled && installed).putInt("threads", threads).putInt("beam", beam).apply()
+        prefs.edit().putString("source", source).putString("target", target).putBoolean("enabled", enabled && installed).putInt("threads", threads).putInt("beam", beam).putBoolean("smooth", smooth).apply()
     }
     fun change() {
         enabled = false
@@ -60,6 +61,11 @@ internal fun TranslationSettings(onClose: () -> Unit) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Enable translation")
                     Switch(checked = enabled && installed, enabled = installed && !busy, onCheckedChange = { enabled = it; save() })
+                }
+                Row(Modifier.fillMaxWidth().clickable(enabled = !busy) { picker = "pace" }.padding(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Show translation")
+                    Text(if (smooth) "Smooth" else "Fast")
                 }
                 Text("Translation performance", style = MaterialTheme.typography.titleMedium)
                 Text("Threads: $threads", Modifier.fillMaxWidth().clickable(enabled = !busy) { picker = "threads" }.padding(8.dp))
@@ -105,6 +111,23 @@ internal fun TranslationSettings(onClose: () -> Unit) {
         },
         confirmButton = { TextButton(enabled = !busy, onClick = { save(); onClose() }) { Text("Close") } },
     )
+    if (picker == "pace") {
+        AlertDialog(
+            onDismissRequest = { picker = "" },
+            title = { Text("Show translation") },
+            text = {
+                Column {
+                    listOf(true, false).forEach { value ->
+                        Text(if (value) "Smooth — stable words" else "Fast — latest full draft",
+                            Modifier.fillMaxWidth().clickable {
+                                smooth = value; picker = ""; save()
+                            }.padding(12.dp))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { picker = "" }) { Text("Cancel") } },
+        )
+    }
     if (picker == "threads" || picker == "beam") {
         val isThreads = picker == "threads"
         AlertDialog(
