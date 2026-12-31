@@ -41,6 +41,9 @@ internal class LiveTranslation private constructor(
             publish(output)
             return
         }
+        // A completed previous line alone is not a new readable caption.
+        // Keep the current caption until the new stream produces text.
+        if (output.current.isBlank()) return
         val old = displayed
         // A new previous line means the recognizer has moved to another sentence.
         // Partial updates of the same sentence should remain immediate.
