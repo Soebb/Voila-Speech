@@ -127,7 +127,7 @@ This branch uses Fast output streaming: the current line is displayed as cumulat
 
 ## Experimental TinyTranslate source integration
 
-This branch pins the `tinytranslate-android` Git submodule to the `experimental-incremental-translation` branch commit `4693b6471f55f2458eba78774f6cd4d9dfe7eeb4` and uses its local Android bridge module instead of the Maven Central artifact. The experimental `IncrementalTranslationSession` API is therefore available to the app. The existing live-caption translation flow has not yet been migrated to that API.
+This branch pins the `tinytranslate-android` Git submodule to the `experimental-incremental-translation` branch commit `4693b6471f55f2458eba78774f6cd4d9dfe7eeb4` and uses its local Android bridge module instead of the Maven Central artifact. The experimental `IncrementalTranslationSession` API is therefore available to the app. The live-caption flow now uses this session API.
 
 The native static libraries are built from the submodule's Rust source before the Android Gradle build. On Linux, macOS or WSL, install Android NDK `27.2.12479018`, then run:
 
@@ -136,4 +136,8 @@ ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" bash tinytranslate-android/sc
 ./gradlew :app:assembleDebug
 ```
 
-The GitHub Actions build checks out the pinned submodule, builds its native libraries, and then builds the app. The app's existing Rust speech-recognition core remains separate.
+Automatic push builds are disabled for this branch. Manual workflow dispatch remains available. The app's existing Rust speech-recognition core remains separate.
+
+## Incremental session experiment
+
+Live recognition snapshots are submitted to `IncrementalTranslationSession` after the configured debounce (default 250 ms). New input cancels the obsolete revision; cumulative results replace the current caption, with generation checks before publication. Previous captions are translated separately and cached. The session API currently starts a fresh native stream for each revision; it does not yet reuse encoder/decoder state across revisions. The recognizer does not expose a final marker, so no artificial finish event is sent. Settings and overlay behavior remain unchanged. Device testing and a manual build are still required.
