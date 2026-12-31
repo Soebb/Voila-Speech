@@ -6,6 +6,8 @@ automatisch zu den Release-Notes auf GitHub.
 
 ## [Unreleased]
 
+- Live translation now shows the current sentence immediately and keeps the previous sentence for a separate 1.2–3.5 second reading interval.
+
 - Schwebende Untertitel merken sich ihre Position zwischen Sitzungen.
 - Breite und maximale Zeilenzahl lassen sich am Griff unten rechts ändern und werden gespeichert.
 
