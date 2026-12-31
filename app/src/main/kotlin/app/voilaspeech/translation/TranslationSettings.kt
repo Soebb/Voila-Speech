@@ -34,7 +34,6 @@ internal fun TranslationSettings(onClose: () -> Unit) {
     var enabled by rememberSaveable { mutableStateOf(prefs.getBoolean("enabled", false)) }
     var threads by rememberSaveable { mutableIntStateOf(prefs.getInt("threads", 2).coerceIn(1, 8)) }
     var beam by rememberSaveable { mutableIntStateOf(prefs.getInt("beam", 1).coerceIn(1, 4)) }
-    var previousFirst by rememberSaveable { mutableStateOf(prefs.getBoolean("previous_first", false)) }
     var picker by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(-1) }
@@ -42,7 +41,7 @@ internal fun TranslationSettings(onClose: () -> Unit) {
     var revision by remember { mutableIntStateOf(0) }
     val installed = remember(source, target, revision) { source != target && models.isInstalled(source, target) }
     fun save() {
-        prefs.edit().putString("source", source).putString("target", target).putBoolean("enabled", enabled && installed).putInt("threads", threads).putInt("beam", beam).putBoolean("previous_first", previousFirst).apply()
+        prefs.edit().putString("source", source).putString("target", target).putBoolean("enabled", enabled && installed).putInt("threads", threads).putInt("beam", beam).apply()
     }
     fun change() {
         enabled = false
@@ -65,11 +64,6 @@ internal fun TranslationSettings(onClose: () -> Unit) {
                 Text("Translation performance", style = MaterialTheme.typography.titleMedium)
                 Text("Threads: $threads", Modifier.fillMaxWidth().clickable(enabled = !busy) { picker = "threads" }.padding(8.dp))
                 Text("Beam size: $beam", Modifier.fillMaxWidth().clickable(enabled = !busy) { picker = "beam" }.padding(8.dp))
-                Text("Sentence translation priority", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    if (previousFirst) "Previous sentence first" else "Current sentence first",
-                    Modifier.fillMaxWidth().clickable(enabled = !busy) { picker = "priority" }.padding(8.dp)
-                )
                 Text("Restart floating captions to apply changes.")
                 when {
                     source == target -> Text("Choose two different languages.")
@@ -127,30 +121,6 @@ internal fun TranslationSettings(onClose: () -> Unit) {
                 }
             },
             confirmButton = { TextButton(onClick = { picker = "" }) { Text("Cancel") } },
-        )
-    }
-    if (picker == "priority") {
-        AlertDialog(
-            onDismissRequest = { picker = "" },
-            title = { Text("Sentence translation priority") },
-            text = {
-                Column {
-                    listOf(false, true).forEach { value ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable {
-                                previousFirst = value
-                                picker = ""; save()
-                            }.padding(8.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = previousFirst == value, onClick = null)
-                            Text(if (value) "Previous sentence first" else "Current sentence first",
-                                Modifier.padding(start = 8.dp))
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { picker = "" }) { Text("Cancel") } }
         )
     }
     if (picker == "source" || picker == "target") {
