@@ -58,6 +58,8 @@ internal class LiveTranslation private constructor(
                             previousResult = if (lines.previous == currentSource) currentResult else ""
                             previousSource = lines.previous
                         }
+                        currentSource = lines.current
+                        currentResult = ""
                         // Optionally finish the previous line before starting the current one.
                         if (previousFirst && previousSource.isNotBlank() && previousResult.isBlank()) {
                             val result = translator.translate(previousSource, beam, 0)
@@ -68,8 +70,6 @@ internal class LiveTranslation private constructor(
                                 if (!closed && request.id == generation.get()) publish(output)
                             }
                         }
-                        currentSource = lines.current
-                        currentResult = ""
                         lastStart = android.os.SystemClock.elapsedRealtime()
                         translator.stream(lines.current, beam, 0, false).use { stream ->
                             while (isActive && request.id == generation.get()) {
