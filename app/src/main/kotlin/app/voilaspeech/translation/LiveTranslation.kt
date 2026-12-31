@@ -47,6 +47,8 @@ internal class LiveTranslation private constructor(
                     translator.setThreads(threads)
                     val options = TranslationOptions.Builder().beamSize(beam).controls(0).build()
                     var previousTranslator: org.soebb.tinytranslate.TinyTranslate? = null
+                    var cachedPreviousSource = ""
+                    var cachedPreviousResult = ""
                     try {
                         val live = translator.incremental(options, object : IncrementalTranslationSession.Listener {
                             override fun onUpdate(result: IncrementalTranslationSession.Result) {
@@ -92,20 +94,19 @@ internal class LiveTranslation private constructor(
                                     show(request.id, CaptionLines())
                                     continue
                                 }
-                                var prev: String
-                                synchronized(lock) {
-                                    prev = if (lines.previous == currentSource) currentResult else ""
-                                    if (lines.previous == currentSource && previousResult.isNotBlank()) {
-                                        // A completed previous line is handled separately below.
-                                    }
-                                }
-                                // A separate translator avoids competing with the session's active stream.
+                                var prev = ""
                                 if (lines.previous.isNotBlank()) {
-                                    if (previousTranslator == null) {
-                                        previousTranslator = models.open(source, target)
-                                        previousTranslator.setThreads(threads)
+                                    if (lines.previous != cachedPreviousSource) {
+                                        // The live session owns its translator; use a separate one
+                                        // only when the previous line needs a complete translation.
+                                        if (previousTranslator == null) {
+                                            previousTranslator = models.open(source, target)
+                                            previousTranslator.setThreads(threads)
+                                        }
+                                        cachedPreviousResult = previousTranslator.translate(lines.previous, options)
+                                        cachedPreviousSource = lines.previous
                                     }
-                                    prev = previousTranslator.translate(lines.previous, options)
+                                    prev = cachedPreviousResult
                                 }
                                 if (request.id != generation.get()) continue
                                 synchronized(lock) {
