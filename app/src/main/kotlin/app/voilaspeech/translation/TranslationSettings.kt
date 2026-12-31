@@ -32,6 +32,8 @@ internal fun TranslationSettings(onClose: () -> Unit) {
     var source by rememberSaveable { mutableStateOf(prefs.getString("source", "en") ?: "en") }
     var target by rememberSaveable { mutableStateOf(prefs.getString("target", "fa") ?: "fa") }
     var enabled by rememberSaveable { mutableStateOf(prefs.getBoolean("enabled", false)) }
+    var threads by rememberSaveable { mutableIntStateOf(prefs.getInt("threads", 2).coerceIn(1, 8)) }
+    var beam by rememberSaveable { mutableIntStateOf(prefs.getInt("beam", 1).coerceIn(1, 4)) }
     var picker by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(-1) }
@@ -39,7 +41,7 @@ internal fun TranslationSettings(onClose: () -> Unit) {
     var revision by remember { mutableIntStateOf(0) }
     val installed = remember(source, target, revision) { source != target && models.isInstalled(source, target) }
     fun save() {
-        prefs.edit().putString("source", source).putString("target", target).putBoolean("enabled", enabled && installed).apply()
+        prefs.edit().putString("source", source).putString("target", target).putBoolean("enabled", enabled && installed).putInt("threads", threads).putInt("beam", beam).apply()
     }
     fun change() {
         enabled = false
@@ -59,6 +61,10 @@ internal fun TranslationSettings(onClose: () -> Unit) {
                     Text("Enable translation")
                     Switch(checked = enabled && installed, enabled = installed && !busy, onCheckedChange = { enabled = it; save() })
                 }
+                Text("Translation performance", style = MaterialTheme.typography.titleMedium)
+                Text("Threads: $threads", Modifier.fillMaxWidth().clickable(enabled = !busy) { picker = "threads" }.padding(8.dp))
+                Text("Beam size: $beam", Modifier.fillMaxWidth().clickable(enabled = !busy) { picker = "beam" }.padding(8.dp))
+                Text("Restart floating captions to apply changes.")
                 when {
                     source == target -> Text("Choose two different languages.")
                     busy -> {
@@ -99,7 +105,25 @@ internal fun TranslationSettings(onClose: () -> Unit) {
         },
         confirmButton = { TextButton(enabled = !busy, onClick = { save(); onClose() }) { Text("Close") } },
     )
-    if (picker.isNotEmpty()) {
+    if (picker == "threads" || picker == "beam") {
+        val isThreads = picker == "threads"
+        AlertDialog(
+            onDismissRequest = { picker = "" },
+            title = { Text(if (isThreads) "Threads" else "Beam size") },
+            text = {
+                Column {
+                    (1..if (isThreads) 8 else 4).forEach { value ->
+                        Text("$value", Modifier.fillMaxWidth().clickable {
+                            if (isThreads) threads = value else beam = value
+                            picker = ""; save()
+                        }.padding(12.dp))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { picker = "" }) { Text("Cancel") } },
+        )
+    }
+    if (picker == "source" || picker == "target") {
         AlertDialog(
             onDismissRequest = { picker = "" },
             title = { Text(if (picker == "source") "Source language" else "Target language") },
