@@ -34,7 +34,7 @@ internal fun TranslationSettings(onClose: () -> Unit) {
     var enabled by rememberSaveable { mutableStateOf(prefs.getBoolean("enabled", false)) }
     var threads by rememberSaveable { mutableIntStateOf(prefs.getInt("threads", 2).coerceIn(1, 8)) }
     var beam by rememberSaveable { mutableIntStateOf(prefs.getInt("beam", 1).coerceIn(1, 4)) }
-    var streamDelay by rememberSaveable { mutableIntStateOf(prefs.getInt("stream_delay_ms", 120)) }
+    var streamDelay by rememberSaveable { mutableIntStateOf(prefs.getInt("stream_delay_ms", 250)) }
     var picker by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(-1) }
@@ -131,7 +131,7 @@ internal fun TranslationSettings(onClose: () -> Unit) {
             title = { Text("Stream interval") },
             text = {
                 Column {
-                    listOf(120, 250, 400, 600, 800, 1000).forEach { value ->
+                    listOf(150, 200, 250, 300, 350, 450, 600).forEach { value ->
                         Text("$value ms", Modifier.fillMaxWidth().clickable {
                             streamDelay = value; picker = ""; save()
                         }.padding(12.dp))
