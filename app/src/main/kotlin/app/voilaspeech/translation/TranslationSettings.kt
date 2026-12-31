@@ -9,6 +9,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
@@ -35,6 +37,11 @@ internal fun TranslationSettings(onClose: () -> Unit) {
     var threads by rememberSaveable { mutableIntStateOf(prefs.getInt("threads", 2).coerceIn(1, 8)) }
     var beam by rememberSaveable { mutableIntStateOf(prefs.getInt("beam", 1).coerceIn(1, 4)) }
     var streamDelay by rememberSaveable { mutableIntStateOf(prefs.getInt("stream_delay_ms", 250)) }
+    var minReadingMs by rememberSaveable { mutableStateOf(prefs.getInt("min_reading_ms", 1200).toString()) }
+    var maxReadingMs by rememberSaveable { mutableStateOf(prefs.getInt("max_reading_ms", 3500).toString()) }
+    val minReadingValue = minReadingMs.toIntOrNull()
+    val maxReadingValue = maxReadingMs.toIntOrNull()
+    val readingTimesValid = minReadingValue != null && maxReadingValue != null && minReadingValue >= 0 && maxReadingValue >= minReadingValue
     var picker by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(-1) }
@@ -105,7 +112,7 @@ internal fun TranslationSettings(onClose: () -> Unit) {
                 if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             }
         },
-        confirmButton = { TextButton(enabled = !busy, onClick = { save(); onClose() }) { Text("Close") } },
+        confirmButton = { TextButton(enabled = !busy && readingTimesValid, onClick = { save(); onClose() }) { Text("Close") } },
     )
     if (picker == "threads" || picker == "beam") {
         val isThreads = picker == "threads"
