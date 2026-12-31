@@ -125,7 +125,7 @@ androidComponents {
 }
 
 dependencies {
-    implementation("io.github.soebb:tinytranslate-android:0.2.0")
+    implementation(project(":tinytranslate-android"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
