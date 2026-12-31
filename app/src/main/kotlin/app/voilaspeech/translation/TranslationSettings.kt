@@ -49,7 +49,9 @@ internal fun TranslationSettings(onClose: () -> Unit) {
     var revision by remember { mutableIntStateOf(0) }
     val installed = remember(source, target, revision) { source != target && models.isInstalled(source, target) }
     fun save() {
-        prefs.edit().putString("source", source).putString("target", target).putBoolean("enabled", enabled && installed).putInt("threads", threads).putInt("beam", beam).putInt("stream_delay_ms", streamDelay).apply()
+        val editor = prefs.edit().putString("source", source).putString("target", target).putBoolean("enabled", enabled && installed).putInt("threads", threads).putInt("beam", beam).putInt("stream_delay_ms", streamDelay)
+        if (readingTimesValid) editor.putInt("min_reading_ms", minReadingValue!!).putInt("max_reading_ms", maxReadingValue!!)
+        editor.apply()
     }
     fun change() {
         enabled = false
@@ -73,6 +75,26 @@ internal fun TranslationSettings(onClose: () -> Unit) {
                 Text("Threads: $threads", Modifier.fillMaxWidth().clickable(enabled = !busy) { picker = "threads" }.padding(8.dp))
                 Text("Beam size: $beam", Modifier.fillMaxWidth().clickable(enabled = !busy) { picker = "beam" }.padding(8.dp))
                 Text("Stream interval: $streamDelay ms", Modifier.fillMaxWidth().clickable(enabled = !busy) { picker = "stream" }.padding(8.dp))
+                Text("Sentence display duration", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(
+                    value = minReadingMs,
+                    onValueChange = { minReadingMs = it.filter(Char::isDigit) },
+                    label = { Text("Minimum time (ms)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = maxReadingMs,
+                    onValueChange = { maxReadingMs = it.filter(Char::isDigit) },
+                    label = { Text("Maximum time (ms)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (!readingTimesValid) Text("Enter valid times; maximum must be greater than or equal to minimum.", color = MaterialTheme.colorScheme.error)
                 Text("Restart floating captions to apply changes.")
                 when {
                     source == target -> Text("Choose two different languages.")
