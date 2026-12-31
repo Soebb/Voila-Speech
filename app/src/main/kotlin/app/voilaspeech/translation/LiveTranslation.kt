@@ -6,51 +6,80 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import org.soebb.tinytranslate.ModelManager
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
-/** Native streams have fixed input and cumulative, revisable output. */
+/** Fixed-input native streams; only the newest hypothesis may update the overlay. */
 internal class LiveTranslation private constructor(
     private val models: ModelManager,
     private val source: String,
     private val target: String,
+    private val threads: Int,
+    private val beam: Int,
     private val publish: (CaptionLines) -> Unit,
 ) {
+    private data class Request(val id: Long, val lines: CaptionLines)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val input = Channel<CaptionLines>(Channel.CONFLATED)
+    private val input = Channel<Request>(Channel.CONFLATED)
+    private val generation = AtomicLong()
     @Volatile private var closed = false
+    private var lastOffered: CaptionLines? = null // audio thread only
 
     init {
         scope.launch {
             try {
                 models.open(source, target).use { translator ->
-                    translator.setThreads(2)
-                    var last = CaptionLines()
+                    translator.setThreads(threads)
                     var currentSource = ""
                     var currentResult = ""
                     var previousSource = ""
                     var previousResult = ""
-                    for (lines in input) {
-                        if (lines == last) continue
-                        last = lines
+                    var lastStart = 0L
+                    for (first in input) {
+                        var request = first
+                        // Coalesce rapid ASR updates; do not queue obsolete work.
+                        val wait = 250L - (android.os.SystemClock.elapsedRealtime() - lastStart)
+                        if (wait > 0) delay(wait)
+                        while (true) {
+                            val newer = input.tryReceive().getOrNull() ?: break
+                            request = newer
+                        }
+                        if (request.id != generation.get()) continue
+                        val lines = request.lines
                         if (lines.current.isBlank()) {
                             currentSource = ""; currentResult = ""
                             previousSource = ""; previousResult = ""
-                            withContext(Dispatchers.Main.immediate) { if (!closed) publish(CaptionLines()) }
+                            withContext(Dispatchers.Main.immediate) {
+                                if (!closed && request.id == generation.get()) publish(CaptionLines())
+                            }
                             continue
                         }
                         if (lines.previous != previousSource) {
-                            previousResult = if (lines.previous == currentSource) currentResult
-                                else if (lines.previous.isBlank()) "" else translator.translate(lines.previous, 2, 0)
+                            previousResult = if (lines.previous == currentSource) currentResult else ""
                             previousSource = lines.previous
                         }
                         currentSource = lines.current
                         currentResult = ""
-                        translator.stream(lines.current, 2, 0, false).use { stream ->
-                            while (isActive) {
+                        lastStart = android.os.SystemClock.elapsedRealtime()
+                        translator.stream(lines.current, beam, 0, false).use { stream ->
+                            while (isActive && request.id == generation.get()) {
                                 val next = stream.next() ?: break
+                                if (request.id != generation.get()) break
                                 currentResult = next
                                 val output = CaptionLines(previousResult, currentResult)
-                                withContext(Dispatchers.Main.immediate) { if (!closed) publish(output) }
-                                if (!input.isEmpty) break
+                                withContext(Dispatchers.Main.immediate) {
+                                    if (!closed && request.id == generation.get()) publish(output)
+                                }
+                            }
+                        }
+                        // Fill a missing previous line only after the current stream, never before it.
+                        if (request.id == generation.get() && previousSource.isNotBlank() && previousResult.isBlank()) {
+                            val result = translator.translate(previousSource, beam, 0)
+                            if (request.id == generation.get()) {
+                                previousResult = result
+                                val output = CaptionLines(previousResult, currentResult)
+                                withContext(Dispatchers.Main.immediate) {
+                                    if (!closed && request.id == generation.get()) publish(output)
+                                }
                             }
                         }
                     }
@@ -66,12 +95,16 @@ internal class LiveTranslation private constructor(
     fun offer(lines: CaptionLines, lang: String) {
         if (closed) return
         val code = lang.lowercase(Locale.ROOT).replace('_', '-').substringBefore('-')
-        if (code.isNotEmpty() && code != source) input.trySend(CaptionLines())
-        else if (code.isNotEmpty()) input.trySend(lines)
+        val next = if (code.isNotEmpty() && code == source) lines else CaptionLines()
+        if (next == lastOffered) return
+        lastOffered = next
+        val id = generation.incrementAndGet()
+        input.trySend(Request(id, next))
     }
 
     fun close() {
         closed = true
+        generation.incrementAndGet()
         input.close()
         scope.cancel()
     }
@@ -84,7 +117,9 @@ internal class LiveTranslation private constructor(
             val target = prefs.getString("target", "fa") ?: "fa"
             val models = ModelManager(context)
             if (source == target || !models.isInstalled(source, target)) return null
-            return LiveTranslation(models, source, target, publish)
+            return LiveTranslation(models, source, target,
+                prefs.getInt("threads", 2).coerceIn(1, 8),
+                prefs.getInt("beam", 1).coerceIn(1, 4), publish)
         }
     }
 }
