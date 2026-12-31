@@ -59,7 +59,7 @@ internal fun TranslationSettings(onClose: () -> Unit) {
         error = ""
     }
     AlertDialog(
-        onDismissRequest = { if (!busy) { save(); onClose() } },
+        onDismissRequest = { if (!busy && readingTimesValid) { save(); onClose() } },
         title = { Text("Translation models") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
