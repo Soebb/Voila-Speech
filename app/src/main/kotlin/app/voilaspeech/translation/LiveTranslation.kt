@@ -4,11 +4,13 @@ import android.content.Context
 import app.voilaspeech.captions.CaptionLines
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import org.soebb.tinytranslate.IncrementalTranslationSession
+import org.soebb.tinytranslate.TranslationOptions
 import org.soebb.tinytranslate.ModelManager
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
-/** Offline native output streaming; publish the latest cumulative draft immediately. */
+/** Latest-input-wins translation using the experimental session API. */
 internal class LiveTranslation private constructor(
     private val models: ModelManager,
     private val source: String,
@@ -22,84 +24,111 @@ internal class LiveTranslation private constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val input = Channel<Request>(Channel.CONFLATED)
     private val generation = AtomicLong()
+    private val lock = Any()
     @Volatile private var closed = false
     private var lastOffered: CaptionLines? = null // audio thread only
+    private var session: IncrementalTranslationSession? = null
+    private var activeRevision = -1L
+    private var activeRequest: Request? = null
+    private var previousResult = ""
+    private var currentSource = ""
+    private var currentResult = ""
+
+    private fun show(id: Long, output: CaptionLines) {
+        scope.launch(Dispatchers.Main.immediate) {
+            if (!closed && id == generation.get()) publish(output)
+        }
+    }
 
     init {
         scope.launch {
             try {
                 models.open(source, target).use { translator ->
                     translator.setThreads(threads)
-                    var currentSource = ""
-                    var currentResult = ""
-                    var previousSource = ""
-                    var previousResult = ""
-                    var lastStart = 0L
-                    for (first in input) {
-                        var request = first
-                        // Let a burst of partial recognition updates settle before
-                        // starting a fixed-input native stream. Bound the wait so
-                        // continuous speech cannot postpone translation indefinitely.
-                        val burstStart = android.os.SystemClock.elapsedRealtime()
-                        while (isActive) {
-                            while (true) {
-                                val newer = input.tryReceive().getOrNull() ?: break
-                                request = newer
-                            }
-                            if (request.id != generation.get()) break
-                            val now = android.os.SystemClock.elapsedRealtime()
-                            val startAfter = maxOf(
-                                lastStart + streamDelayMs,
-                                minOf(request.offeredAt + streamDelayMs, burstStart + maxOf(500L, streamDelayMs * 2))
-                            )
-                            if (now >= startAfter) break
-                            delay(startAfter - now)
-                        }
-                        if (request.id != generation.get()) continue
-                        val lines = request.lines
-                        if (lines.current.isBlank()) {
-                            currentSource = ""; currentResult = ""
-                            previousSource = ""; previousResult = ""
-                            withContext(Dispatchers.Main.immediate) {
-                                if (!closed && request.id == generation.get()) publish(CaptionLines())
-                            }
-                            continue
-                        }
-                        if (lines.previous != previousSource) {
-                            previousResult = if (lines.previous == currentSource) currentResult else ""
-                            previousSource = lines.previous
-                        }
-                        currentSource = lines.current
-                        currentResult = ""
-                        // Finish the previous line before starting the current one.
-                        if (previousSource.isNotBlank() && previousResult.isBlank()) {
-                            val result = translator.translate(previousSource, beam, 0)
-                            if (request.id != generation.get()) continue
-                            previousResult = result
-                            val output = CaptionLines(previousResult, currentResult)
-                            withContext(Dispatchers.Main.immediate) {
-                                if (!closed && request.id == generation.get()) publish(output)
-                            }
-                        }
-                        lastStart = android.os.SystemClock.elapsedRealtime()
-                        translator.stream(lines.current, beam, 0, false).use { stream ->
-                            while (isActive && request.id == generation.get()) {
-                                val next = stream.next() ?: break
-                                if (request.id != generation.get()) break
-                                // Native stream returns cumulative text, not a token delta.
-                                currentResult = next
-                                val output = CaptionLines(previousResult, currentResult)
-                                withContext(Dispatchers.Main.immediate) {
-                                    if (!closed && request.id == generation.get()) publish(output)
+                    val options = TranslationOptions.Builder().beamSize(beam).controls(0).build()
+                    var previousTranslator: org.soebb.tinytranslate.TinyTranslate? = null
+                    try {
+                        val live = translator.incremental(options, object : IncrementalTranslationSession.Listener {
+                            override fun onUpdate(result: IncrementalTranslationSession.Result) {
+                                synchronized(lock) {
+                                    val req = activeRequest ?: return
+                                    if (closed || req.id != generation.get() || result.revision != activeRevision) return
+                                    currentResult = result.text
+                                    show(req.id, CaptionLines(previousResult, result.text))
                                 }
                             }
+                            override fun onError(revision: Long, error: Throwable) {
+                                synchronized(lock) {
+                                    val req = activeRequest ?: return
+                                    if (closed || req.id != generation.get() || revision != activeRevision) return
+                                    android.util.Log.w("LiveTranslation", "Translation failed", error)
+                                }
+                            }
+                        })
+                        synchronized(lock) { session = live }
+                        var lastStart = 0L
+                        try {
+                            for (first in input) {
+                                var request = first
+                                val burstStart = android.os.SystemClock.elapsedRealtime()
+                                while (isActive) {
+                                    while (true) {
+                                        val newer = input.tryReceive().getOrNull() ?: break
+                                        request = newer
+                                    }
+                                    if (request.id != generation.get()) break
+                                    val now = android.os.SystemClock.elapsedRealtime()
+                                    val startAfter = maxOf(lastStart + streamDelayMs,
+                                        minOf(request.offeredAt + streamDelayMs, burstStart + maxOf(500L, streamDelayMs * 2)))
+                                    if (now >= startAfter) break
+                                    delay(startAfter - now)
+                                }
+                                if (request.id != generation.get()) continue
+                                val lines = request.lines
+                                if (lines.current.isBlank()) {
+                                    synchronized(lock) {
+                                        currentSource = ""; currentResult = ""; previousResult = ""
+                                    }
+                                    show(request.id, CaptionLines())
+                                    continue
+                                }
+                                var prev: String
+                                synchronized(lock) {
+                                    prev = if (lines.previous == currentSource) currentResult else ""
+                                    if (lines.previous == currentSource && previousResult.isNotBlank()) {
+                                        // A completed previous line is handled separately below.
+                                    }
+                                }
+                                // A separate translator avoids competing with the session's active stream.
+                                if (lines.previous.isNotBlank()) {
+                                    if (previousTranslator == null) {
+                                        previousTranslator = models.open(source, target)
+                                        previousTranslator.setThreads(threads)
+                                    }
+                                    prev = previousTranslator.translate(lines.previous, options)
+                                }
+                                if (request.id != generation.get()) continue
+                                synchronized(lock) {
+                                    if (request.id != generation.get() || closed) return@synchronized
+                                    previousResult = prev
+                                    currentSource = lines.current
+                                    currentResult = ""
+                                    activeRequest = request
+                                    activeRevision = live.update(lines.current)
+                                    lastStart = android.os.SystemClock.elapsedRealtime()
+                                }
+                            }
+                        } finally {
+                            synchronized(lock) { session = null; activeRequest = null; live.close() }
                         }
+                    } finally {
+                        previousTranslator?.close()
                     }
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 android.util.Log.w("LiveTranslation", "Translation failed", e)
-                withContext(Dispatchers.Main.immediate) { if (!closed) publish(CaptionLines(current = "Translation failed")) }
+                if (!closed) show(generation.get(), CaptionLines(current = "Translation failed"))
             }
         }
     }
@@ -110,13 +139,22 @@ internal class LiveTranslation private constructor(
         val next = if (code.isNotEmpty() && code == source) lines else CaptionLines()
         if (next == lastOffered) return
         lastOffered = next
-        val id = generation.incrementAndGet()
-        input.trySend(Request(id, next, android.os.SystemClock.elapsedRealtime()))
+        synchronized(lock) {
+            val id = generation.incrementAndGet()
+            activeRequest = null
+            session?.cancel()
+            input.trySend(Request(id, next, android.os.SystemClock.elapsedRealtime()))
+        }
     }
 
     fun close() {
-        closed = true
-        generation.incrementAndGet()
+        synchronized(lock) {
+            closed = true
+            generation.incrementAndGet()
+            activeRequest = null
+            session?.close()
+            session = null
+        }
         input.close()
         scope.cancel()
     }
