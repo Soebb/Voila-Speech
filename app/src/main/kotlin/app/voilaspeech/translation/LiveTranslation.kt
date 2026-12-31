@@ -30,9 +30,8 @@ internal class LiveTranslation private constructor(
     private var session: IncrementalTranslationSession? = null
     private var activeRevision = -1L
     private var activeRequest: Request? = null
+    private var lastPublished: CaptionLines? = null
     private var previousResult = ""
-    private var currentSource = ""
-    private var currentResult = ""
 
     private fun show(id: Long, output: CaptionLines) {
         scope.launch(Dispatchers.Main.immediate) {
@@ -55,8 +54,13 @@ internal class LiveTranslation private constructor(
                                 synchronized(lock) {
                                     val req = activeRequest ?: return
                                     if (closed || req.id != generation.get() || result.revision != activeRevision) return
-                                    currentResult = result.text
-                                    show(req.id, CaptionLines(previousResult, result.text))
+                                    // Cumulative snapshots may revise their suffix. The library's
+                                    // stablePrefix is best-effort, not a committed prefix.
+                                    val output = CaptionLines(previousResult, result.text)
+                                    if (output != lastPublished) {
+                                        lastPublished = output
+                                        show(req.id, output)
+                                    }
                                 }
                             }
                             override fun onError(revision: Long, error: Throwable) {
@@ -89,7 +93,7 @@ internal class LiveTranslation private constructor(
                                 val lines = request.lines
                                 if (lines.current.isBlank()) {
                                     synchronized(lock) {
-                                        currentSource = ""; currentResult = ""; previousResult = ""
+                                        previousResult = ""; lastPublished = null
                                     }
                                     show(request.id, CaptionLines())
                                     continue
@@ -112,8 +116,7 @@ internal class LiveTranslation private constructor(
                                 synchronized(lock) {
                                     if (request.id != generation.get() || closed) return@synchronized
                                     previousResult = prev
-                                    currentSource = lines.current
-                                    currentResult = ""
+                                    lastPublished = null
                                     activeRequest = request
                                     activeRevision = live.update(lines.current)
                                     lastStart = android.os.SystemClock.elapsedRealtime()
