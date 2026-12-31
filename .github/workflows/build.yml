@@ -3,7 +3,7 @@ name: Build
 on:
   workflow_dispatch:
   push:
-    branches: [main, floating-subtitles, floating-subtitles-improvements, tinytranslate-live, tinytranslate-offline, tinytranslate-fast-stream]
+    branches: [main, floating-subtitles, floating-subtitles-improvements, tinytranslate-live, tinytranslate-offline, tinytranslate-fast-stream-work]
   pull_request:
   workflow_call: # from voila.yml, for the fork Voilà Speech
     inputs:
