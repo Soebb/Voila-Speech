@@ -118,3 +118,8 @@ In Settings → Live translation → Translation models, choose the spoken and t
 The native translator streams cumulative, revisable output for each current subtitle line. A new recognition hypothesis replaces the old stream; the previous line is retained where possible. Translation runs off the main thread. Rapid hypotheses are conflated: the scheduler waits for 120 ms of quiet, up to 500 ms per burst, while keeping at least 250 ms between stream starts. Obsolete results are discarded. This is batching, not incremental input to the native translator; a new stream still uses a complete hypothesis. The previous line takes priority when its translation is missing. The recognizer does not expose a final flag, so explicit final-sentence priority is not available. In Translation models, choose Threads (1–8, default 2) and Beam size (1–4, default 1); restart floating captions to apply changes. Lower beam sizes generally favor speed. These settings are experimental. The source and target packs are shared between directions; deleting language packs removes them for all directions. Model downloads require a network connection; translation itself runs offline. This is an experimental implementation and requires device testing.
 
 
+
+
+## Offline translation experiment
+
+See [TinyTranslate offline translation](docs/tinytranslate-offline.md) for the experimental whole-text translation settings and behavior.
