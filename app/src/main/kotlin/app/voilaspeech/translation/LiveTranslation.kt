@@ -25,6 +25,55 @@ internal class LiveTranslation private constructor(
     @Volatile private var closed = false
     private var lastOffered: CaptionLines? = null // audio thread only
 
+    // Timed display pacing: keep the current sentence readable before replacing it.
+    private val displayScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var displayed: CaptionLines? = null
+    private var pending: CaptionLines? = null
+    private var displayJob: Job? = null
+    private var visibleSince = 0L
+
+    private fun display(output: CaptionLines) {
+        if (closed) return
+        if (output.current.isBlank() && output.previous.isBlank()) {
+            displayJob?.cancel()
+            pending = null
+            displayed = null
+            publish(output)
+            return
+        }
+        // A completed previous line alone is not a new readable caption.
+        // Keep the current caption until the new stream produces text.
+        if (output.current.isBlank()) return
+        val old = displayed
+        // Partial updates of the same sentence should remain immediate.
+        val changedSentence = old != null && output.previous.isNotBlank() &&
+            output.previous != old.previous && output.current != old.current
+        if (changedSentence || displayJob?.isActive == true) {
+            pending = output
+            if (displayJob?.isActive == true) return
+            val readingMs = (1200L + (old?.current?.length ?: 0) * 35L).coerceIn(1200L, 3500L)
+            val remaining = readingMs - (android.os.SystemClock.elapsedRealtime() - visibleSince)
+            if (remaining > 0) {
+                displayJob = displayScope.launch {
+                    delay(remaining)
+                    val latest = pending
+                    pending = null
+                    displayJob = null
+                    if (!closed && latest != null) {
+                        displayed = latest
+                        visibleSince = android.os.SystemClock.elapsedRealtime()
+                        publish(latest)
+                    }
+                }
+                return
+            }
+            pending = null
+        }
+        if (old == null || changedSentence) visibleSince = android.os.SystemClock.elapsedRealtime()
+        displayed = output
+        publish(output)
+    }
+
     init {
         scope.launch {
             try {
@@ -61,7 +110,7 @@ internal class LiveTranslation private constructor(
                             currentSource = ""; currentResult = ""
                             previousSource = ""; previousResult = ""
                             withContext(Dispatchers.Main.immediate) {
-                                if (!closed && request.id == generation.get()) publish(CaptionLines())
+                                if (!closed && request.id == generation.get()) display(CaptionLines())
                             }
                             continue
                         }
@@ -78,7 +127,7 @@ internal class LiveTranslation private constructor(
                             previousResult = result
                             val output = CaptionLines(previousResult, currentResult)
                             withContext(Dispatchers.Main.immediate) {
-                                if (!closed && request.id == generation.get()) publish(output)
+                                if (!closed && request.id == generation.get()) display(output)
                             }
                         }
                         lastStart = android.os.SystemClock.elapsedRealtime()
@@ -90,7 +139,7 @@ internal class LiveTranslation private constructor(
                                 currentResult = next
                                 val output = CaptionLines(previousResult, currentResult)
                                 withContext(Dispatchers.Main.immediate) {
-                                    if (!closed && request.id == generation.get()) publish(output)
+                                    if (!closed && request.id == generation.get()) display(output)
                                 }
                             }
                         }
@@ -99,7 +148,7 @@ internal class LiveTranslation private constructor(
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 android.util.Log.w("LiveTranslation", "Translation failed", e)
-                withContext(Dispatchers.Main.immediate) { if (!closed) publish(CaptionLines(current = "Translation failed")) }
+                withContext(Dispatchers.Main.immediate) { if (!closed) display(CaptionLines(current = "Translation failed")) }
             }
         }
     }
@@ -119,6 +168,7 @@ internal class LiveTranslation private constructor(
         generation.incrementAndGet()
         input.close()
         scope.cancel()
+        displayScope.cancel()
     }
 
     companion object {
