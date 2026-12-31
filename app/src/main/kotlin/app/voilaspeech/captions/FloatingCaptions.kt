@@ -71,7 +71,7 @@ internal class FloatingCaptions(private val context: Context, private val onClos
             maxLines = position.getInt("lines", 4).coerceIn(1, 8)
             minLines = maxLines
             setPadding(dp(8), dp(4), dp(8), dp(8))
-            text = context.getString(R.string.captions_waiting)
+            text = ""
         }
         panel.addView(label, LinearLayout.LayoutParams(-1, -2))
         val grip = TextView(context).apply {
@@ -144,9 +144,11 @@ internal class FloatingCaptions(private val context: Context, private val onClos
     }
 
     fun show(state: CaptionsService.State) {
+        // Keep the last displayed subtitle until a new one is available.
+        if (!state.failed && state.lines.current.isBlank() && state.lines.previous.isBlank()) return
         text?.text = when {
             state.failed -> context.getString(R.string.status_error)
-            state.lines.current.isBlank() -> context.getString(R.string.captions_waiting)
+            state.lines.current.isBlank() -> state.lines.previous
             state.lines.previous.isBlank() -> state.lines.current
             else -> state.lines.previous + "\n" + state.lines.current
         }
