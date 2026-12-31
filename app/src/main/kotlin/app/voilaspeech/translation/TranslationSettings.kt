@@ -34,6 +34,7 @@ internal fun TranslationSettings(onClose: () -> Unit) {
     var enabled by rememberSaveable { mutableStateOf(prefs.getBoolean("enabled", false)) }
     var threads by rememberSaveable { mutableIntStateOf(prefs.getInt("threads", 2).coerceIn(1, 8)) }
     var beam by rememberSaveable { mutableIntStateOf(prefs.getInt("beam", 1).coerceIn(1, 4)) }
+    var streamDelay by rememberSaveable { mutableIntStateOf(prefs.getInt("stream_delay_ms", 120)) }
     var picker by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(-1) }
@@ -41,7 +42,7 @@ internal fun TranslationSettings(onClose: () -> Unit) {
     var revision by remember { mutableIntStateOf(0) }
     val installed = remember(source, target, revision) { source != target && models.isInstalled(source, target) }
     fun save() {
-        prefs.edit().putString("source", source).putString("target", target).putBoolean("enabled", enabled && installed).putInt("threads", threads).putInt("beam", beam).apply()
+        prefs.edit().putString("source", source).putString("target", target).putBoolean("enabled", enabled && installed).putInt("threads", threads).putInt("beam", beam).putInt("stream_delay_ms", streamDelay).apply()
     }
     fun change() {
         enabled = false
@@ -64,6 +65,7 @@ internal fun TranslationSettings(onClose: () -> Unit) {
                 Text("Translation performance", style = MaterialTheme.typography.titleMedium)
                 Text("Threads: $threads", Modifier.fillMaxWidth().clickable(enabled = !busy) { picker = "threads" }.padding(8.dp))
                 Text("Beam size: $beam", Modifier.fillMaxWidth().clickable(enabled = !busy) { picker = "beam" }.padding(8.dp))
+                Text("Stream interval: $streamDelay ms", Modifier.fillMaxWidth().clickable(enabled = !busy) { picker = "stream" }.padding(8.dp))
                 Text("Restart floating captions to apply changes.")
                 when {
                     source == target -> Text("Choose two different languages.")
@@ -116,6 +118,22 @@ internal fun TranslationSettings(onClose: () -> Unit) {
                         Text("$value", Modifier.fillMaxWidth().clickable {
                             if (isThreads) threads = value else beam = value
                             picker = ""; save()
+                        }.padding(12.dp))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { picker = "" }) { Text("Cancel") } },
+        )
+    }
+    if (picker == "stream") {
+        AlertDialog(
+            onDismissRequest = { picker = "" },
+            title = { Text("Stream interval") },
+            text = {
+                Column {
+                    listOf(120, 250, 400, 600, 800, 1000).forEach { value ->
+                        Text("$value ms", Modifier.fillMaxWidth().clickable {
+                            streamDelay = value; picker = ""; save()
                         }.padding(12.dp))
                     }
                 }
