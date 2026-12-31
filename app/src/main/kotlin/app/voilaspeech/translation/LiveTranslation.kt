@@ -16,6 +16,8 @@ internal class LiveTranslation private constructor(
     private val threads: Int,
     private val beam: Int,
     private val streamDelayMs: Long,
+    private val minReadingMs: Long,
+    private val maxReadingMs: Long,
     private val publish: (CaptionLines) -> Unit,
 ) {
     private data class Request(val id: Long, val lines: CaptionLines, val offeredAt: Long)
@@ -51,7 +53,7 @@ internal class LiveTranslation private constructor(
         if (changedSentence || displayJob?.isActive == true) {
             pending = output
             if (displayJob?.isActive == true) return
-            val readingMs = (1200L + (old?.current?.length ?: 0) * 35L).coerceIn(1200L, 3500L)
+            val readingMs = (1200L + (old?.current?.length ?: 0) * 35L).coerceIn(minReadingMs, maxReadingMs)
             val remaining = readingMs - (android.os.SystemClock.elapsedRealtime() - visibleSince)
             if (remaining > 0) {
                 displayJob = displayScope.launch {
@@ -182,7 +184,7 @@ internal class LiveTranslation private constructor(
             return LiveTranslation(models, source, target,
                 prefs.getInt("threads", 2).coerceIn(1, 8),
                 prefs.getInt("beam", 1).coerceIn(1, 4),
-                prefs.getInt("stream_delay_ms", 250).takeIf { it in listOf(150, 200, 250, 300, 350, 450, 600) }?.toLong() ?: 250L, publish)
+                prefs.getInt("stream_delay_ms", 250).takeIf { it in listOf(150, 200, 250, 300, 350, 450, 600) }?.toLong() ?: 250L,\n                prefs.getInt("min_reading_ms", 1200).coerceAtLeast(0).toLong(),\n                prefs.getInt("max_reading_ms", 3500).coerceAtLeast(prefs.getInt("min_reading_ms", 1200)).toLong(), publish)
         }
     }
 }
