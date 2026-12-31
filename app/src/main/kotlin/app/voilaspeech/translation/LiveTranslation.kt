@@ -49,7 +49,7 @@ internal class LiveTranslation private constructor(
                             if (request.id != generation.get()) break
                             val now = android.os.SystemClock.elapsedRealtime()
                             val startAfter = maxOf(
-                                lastStart + 250L,
+                                lastStart + streamDelayMs,
                                 minOf(request.offeredAt + streamDelayMs, burstStart + maxOf(500L, streamDelayMs * 2))
                             )
                             if (now >= startAfter) break
@@ -132,7 +132,7 @@ internal class LiveTranslation private constructor(
             return LiveTranslation(models, source, target,
                 prefs.getInt("threads", 2).coerceIn(1, 8),
                 prefs.getInt("beam", 1).coerceIn(1, 4),
-                prefs.getInt("stream_delay_ms", 120).takeIf { it in listOf(120, 250, 400, 600, 800, 1000) }?.toLong() ?: 120L, publish)
+                prefs.getInt("stream_delay_ms", 250).takeIf { it in listOf(150, 200, 250, 300, 350, 450, 600) }?.toLong() ?: 250L, publish)
         }
     }
 }
