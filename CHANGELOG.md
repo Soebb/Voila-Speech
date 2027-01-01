@@ -6,6 +6,8 @@ automatisch zu den Release-Notes auf GitHub.
 
 ## [Unreleased]
 
+- Translation: publish the current streamed caption immediately; expire the previous line independently using the reading-time settings.
+
 - Schwebende Untertitel merken sich ihre Position zwischen Sitzungen.
 - Breite und maximale Zeilenzahl lassen sich am Griff unten rechts ändern und werden gespeichert.
 
