@@ -6,6 +6,8 @@ automatisch zu den Release-Notes auf GitHub.
 
 ## [Unreleased]
 
+- Übersetzte Untertitel: separate Ablaufzeiten für aktuelle und vorherige Zeile; Ablauf auch ohne neue Spracheingabe.
+
 - Schwebende Untertitel merken sich ihre Position zwischen Sitzungen.
 - Breite und maximale Zeilenzahl lassen sich am Griff unten rechts ändern und werden gespeichert.
 
