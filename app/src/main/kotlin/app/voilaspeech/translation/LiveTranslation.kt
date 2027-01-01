@@ -27,53 +27,66 @@ internal class LiveTranslation private constructor(
     @Volatile private var closed = false
     private var lastOffered: CaptionLines? = null // audio thread only
 
-    // Timed display pacing: keep the current sentence readable before replacing it.
+    // Each displayed line has its own deadline, independent of incoming tokens.
     private val displayScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var displayed: CaptionLines? = null
-    private var pending: CaptionLines? = null
-    private var displayJob: Job? = null
-    private var visibleSince = 0L
+    private var displayed = CaptionLines()
+    private var lastOutput = CaptionLines()
+    private var previousJob: Job? = null
+    private var currentJob: Job? = null
+    private var previousExpired = false
+    private var currentExpired = false
+
+    private fun readingTime(line: String): Long =
+        (1200L + line.length * 35L).coerceIn(minReadingMs, maxReadingMs)
+
+    private fun emitDisplayed() {
+        if (!closed) publish(displayed)
+    }
 
     private fun display(output: CaptionLines) {
         if (closed) return
         if (output.current.isBlank() && output.previous.isBlank()) {
-            displayJob?.cancel()
-            pending = null
-            displayed = null
-            publish(output)
+            previousJob?.cancel()
+            currentJob?.cancel()
+            displayed = CaptionLines()
+            lastOutput = CaptionLines()
+            previousExpired = false
+            currentExpired = false
+            emitDisplayed()
             return
         }
-        // A completed previous line alone is not a new readable caption.
-        // Keep the current caption until the new stream produces text.
+        // A previous-only intermediate result must not replace the current stream.
         if (output.current.isBlank()) return
-        val old = displayed
-        // Partial updates of the same sentence should remain immediate.
-        val changedSentence = old != null && output.previous.isNotBlank() &&
-            output.previous != old.previous && output.current != old.current
-        if (changedSentence || displayJob?.isActive == true) {
-            pending = output
-            if (displayJob?.isActive == true) return
-            val readingMs = (1200L + (old?.current?.length ?: 0) * 35L).coerceIn(minReadingMs, maxReadingMs)
-            val remaining = readingMs - (android.os.SystemClock.elapsedRealtime() - visibleSince)
-            if (remaining > 0) {
-                displayJob = displayScope.launch {
-                    delay(remaining)
-                    val latest = pending
-                    pending = null
-                    displayJob = null
-                    if (!closed && latest != null) {
-                        displayed = latest
-                        visibleSince = android.os.SystemClock.elapsedRealtime()
-                        publish(latest)
-                    }
-                }
-                return
+        val newSentence = lastOutput.current.isBlank() ||
+            output.previous != lastOutput.previous
+        if (newSentence) {
+            currentJob?.cancel()
+            currentExpired = false
+            currentJob = displayScope.launch {
+                delay(readingTime(output.current))
+                currentExpired = true
+                displayed = displayed.copy(current = "")
+                emitDisplayed()
             }
-            pending = null
         }
-        if (old == null || changedSentence) visibleSince = android.os.SystemClock.elapsedRealtime()
-        displayed = output
-        publish(output)
+        if (output.previous != lastOutput.previous) {
+            previousJob?.cancel()
+            previousExpired = false
+            if (output.previous.isNotBlank()) {
+                previousJob = displayScope.launch {
+                    delay(readingTime(output.previous))
+                    previousExpired = true
+                    displayed = displayed.copy(previous = "")
+                    emitDisplayed()
+                }
+            }
+        }
+        lastOutput = output
+        displayed = CaptionLines(
+            previous = if (previousExpired) "" else output.previous,
+            current = if (currentExpired) "" else output.current,
+        )
+        emitDisplayed()
     }
 
     init {
