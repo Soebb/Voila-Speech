@@ -27,53 +27,52 @@ internal class LiveTranslation private constructor(
     @Volatile private var closed = false
     private var lastOffered: CaptionLines? = null // audio thread only
 
-    // Timed display pacing: keep the current sentence readable before replacing it.
+    // Publish the current draft immediately. Only the previous line expires.
     private val displayScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var displayed: CaptionLines? = null
-    private var pending: CaptionLines? = null
-    private var displayJob: Job? = null
-    private var visibleSince = 0L
+    private var previousSourceText = ""
+    private var previousExpired = false
+    private var previousExpiry: Job? = null
 
     private fun display(output: CaptionLines) {
         if (closed) return
         if (output.current.isBlank() && output.previous.isBlank()) {
-            displayJob?.cancel()
-            pending = null
+            previousExpiry?.cancel()
+            previousExpiry = null
+            previousSourceText = ""
+            previousExpired = false
             displayed = null
             publish(output)
             return
         }
-        // A completed previous line alone is not a new readable caption.
-        // Keep the current caption until the new stream produces text.
+        // A previous-line translation may arrive before the current stream.
+        // Keep the existing caption until there is new current text.
         if (output.current.isBlank()) return
-        val old = displayed
-        // Partial updates of the same sentence should remain immediate.
-        val changedSentence = old != null && output.previous.isNotBlank() &&
-            output.previous != old.previous && output.current != old.current
-        if (changedSentence || displayJob?.isActive == true) {
-            pending = output
-            if (displayJob?.isActive == true) return
-            val readingMs = (1200L + (old?.current?.length ?: 0) * 35L).coerceIn(minReadingMs, maxReadingMs)
-            val remaining = readingMs - (android.os.SystemClock.elapsedRealtime() - visibleSince)
-            if (remaining > 0) {
-                displayJob = displayScope.launch {
-                    delay(remaining)
-                    val latest = pending
-                    pending = null
-                    displayJob = null
+
+        if (output.previous != previousSourceText) {
+            previousExpiry?.cancel()
+            previousExpiry = null
+            previousSourceText = output.previous
+            previousExpired = false
+            if (output.previous.isNotBlank()) {
+                val readingMs = (1200L + output.previous.length * 35L)
+                    .coerceIn(minReadingMs, maxReadingMs)
+                previousExpiry = displayScope.launch {
+                    delay(readingMs)
+                    previousExpired = true
+                    previousExpiry = null
+                    val latest = displayed
                     if (!closed && latest != null) {
-                        displayed = latest
-                        visibleSince = android.os.SystemClock.elapsedRealtime()
-                        publish(latest)
+                        val updated = latest.copy(previous = "")
+                        displayed = updated
+                        publish(updated)
                     }
                 }
-                return
             }
-            pending = null
         }
-        if (old == null || changedSentence) visibleSince = android.os.SystemClock.elapsedRealtime()
-        displayed = output
-        publish(output)
+        val visible = if (previousExpired) output.copy(previous = "") else output
+        displayed = visible
+        publish(visible)
     }
 
     init {
